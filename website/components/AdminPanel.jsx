@@ -2207,227 +2207,6 @@ function KnowledgeBase({ a, slug, toast }) {
   );
 }
 
-// ── Customize ─────────────────────────────────────────────────────────────────
-const TONE_PRESETS = [
-  { label: "Warm & Professional",   value: "warm, concise and professional" },
-  { label: "Luxury & Formal",       value: "elevated, formal and sophisticated — suitable for luxury properties" },
-  { label: "Casual & Friendly",     value: "casual, friendly and approachable" },
-  { label: "Concise & Efficient",   value: "professional, concise and efficient" },
-];
-
-const CURRENCIES_EXT = ["LKR", "USD", "EUR", "GBP", "AUD", "SGD", "INR", "THB", "MYR", "AED"];
-
-function Customize({ a, slug, toast }) {
-  const [form, setForm] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const setSug = (i, v) => setForm(f => {
-    const s = [...(f.suggestions || ["", "", "", ""])];
-    s[i] = v;
-    return { ...f, suggestions: s };
-  });
-
-  useEffect(() => {
-    a.settings(slug).then(s => {
-      const sugs = s.suggestions || ["", "", "", ""];
-      while (sugs.length < 4) sugs.push("");
-      setForm({ ...s, suggestions: sugs.slice(0, 4) });
-    }).catch(() => toast.error("Failed to load settings"));
-  }, [a, slug]);
-
-  const isPreset = form ? TONE_PRESETS.some(p => p.value === form.tone) : false;
-
-  async function handleSave(e) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await a.updateSettings(slug, {
-        ...form,
-        suggestions: form.suggestions.filter(s => s.trim()),
-      });
-      toast.success("Settings saved — changes are live immediately");
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!form) return <div className="adm-spinner-wrap"><span className="adm-spinner" /></div>;
-
-  const host    = window.location.origin;
-  const snippet = [
-    `<script src="${host}/embed.js"`,
-    `        data-property="${slug}"`,
-    `        data-accent="${form.accent}"`,
-    `        data-position="${form.widget_position || "right"}"`,
-    `        data-label="${form.widget_label || "Chat with us"}"`,
-    `        defer><\/script>`,
-  ].join("\n");
-
-  function copySnippet() {
-    navigator.clipboard.writeText(snippet).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    });
-  }
-
-  const previewGreeting = form.greeting.trim() ||
-    `Hello! I'm Chat Bot 🙏 your AI concierge at [Property Name]. How can I help you today?`;
-
-  return (
-    <>
-    <form className="cust-form" onSubmit={handleSave}>
-
-      {/* ── AI Identity ── */}
-      <div className="cust-section">
-        <h3 className="cust-section-title">AI Agent Identity</h3>
-        <p className="cust-section-desc">How the concierge introduces itself and communicates with guests.</p>
-        <div className="cust-grid-2">
-          <div className="adm-field">
-            <label htmlFor="cust-tone">Personality / Tone</label>
-            <select id="cust-tone" value={isPreset ? form.tone : "__custom__"}
-              onChange={e => { if (e.target.value !== "__custom__") set("tone", e.target.value); }}>
-              {TONE_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-              {!isPreset && <option value="__custom__">Custom (see below)</option>}
-            </select>
-          </div>
-        </div>
-        {!isPreset && (
-          <div className="adm-field">
-            <label htmlFor="cust-tone-custom">Custom Tone Description</label>
-            <input id="cust-tone-custom" value={form.tone} onChange={e => set("tone", e.target.value)}
-              placeholder="e.g. formal and elegant with a focus on guest wellbeing" />
-          </div>
-        )}
-        <div className="adm-field">
-          <label htmlFor="cust-greeting">Custom Greeting Message</label>
-          <textarea id="cust-greeting" rows={3} value={form.greeting}
-            onChange={e => set("greeting", e.target.value)}
-            placeholder="Leave blank to use the auto-generated greeting." />
-          <span className="adm-field-hint">Leave blank to auto-generate from property name and agent name.</span>
-        </div>
-        <div className="cust-preview">
-          <span className="cust-preview-label">Preview</span>
-          <p className="cust-preview-text">"{previewGreeting}"</p>
-        </div>
-      </div>
-
-      {/* ── Quick Suggestions ── */}
-      <div className="cust-section">
-        <h3 className="cust-section-title">Quick Suggestions</h3>
-        <p className="cust-section-desc">Shortcut buttons shown when guests open the chat. Leave blank to hide a slot.</p>
-        <div className="cust-grid-2">
-          {[0, 1, 2, 3].map(i => (
-            <div className="adm-field" key={i}>
-              <label htmlFor={`cust-sug-${i}`}>Suggestion {i + 1}</label>
-              <input id={`cust-sug-${i}`} value={form.suggestions[i] || ""}
-                onChange={e => setSug(i, e.target.value)}
-                placeholder={["Check available rooms", "Tell me about the pool", "Things to do nearby", "View my booking"][i]} />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Appearance ── */}
-      <div className="cust-section">
-        <h3 className="cust-section-title">Appearance</h3>
-        <p className="cust-section-desc">Chat widget colours and embed button settings.</p>
-        <div className="cust-grid-3">
-          <div className="adm-field">
-            <label htmlFor="cust-accent">Accent Colour</label>
-            <div className="cust-color-row">
-              <input id="cust-accent-picker" type="color" value={form.accent}
-                onChange={e => set("accent", e.target.value)} className="cust-color-picker" />
-              <input id="cust-accent" value={form.accent}
-                onChange={e => { if (/^#[0-9a-fA-F]{0,6}$/.test(e.target.value)) set("accent", e.target.value); }}
-                placeholder="#2f5d3a" style={{ fontFamily: "monospace" }} />
-            </div>
-            <span className="adm-field-hint">Used for buttons, chat bubble, and highlights.</span>
-          </div>
-          <div className="adm-field">
-            <label htmlFor="cust-hero-img">Hero / Background Image URL</label>
-            <input id="cust-hero-img" value={form.image_url || ""}
-              onChange={e => set("image_url", e.target.value)}
-              placeholder="https://…/hero.jpg" />
-            <span className="adm-field-hint">Shown as the background in the Voice Agent idle panel. Use a high-quality landscape image (1600×900 or wider).</span>
-          </div>
-          <div className="adm-field">
-            <label htmlFor="cust-label">Embed Button Label</label>
-            <input id="cust-label" value={form.widget_label}
-              onChange={e => set("widget_label", e.target.value)}
-              placeholder="e.g. Chat with us" />
-            <span className="adm-field-hint">Text on the floating chat button in embedded widgets.</span>
-          </div>
-          <div className="adm-field">
-            <label>Embed Button Position</label>
-            <div className="cust-toggle-row">
-              {["left", "right"].map(pos => (
-                <button key={pos} type="button"
-                  className={`cust-toggle-btn${form.widget_position === pos ? " cust-toggle-active" : ""}`}
-                  onClick={() => set("widget_position", pos)}>
-                  {pos === "left" ? "← Left" : "Right →"}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="cust-accent-preview" style={{ "--cust-accent": form.accent }}>
-          <div className="cust-bubble-preview">
-            <span>{form.widget_label || "Chat with us"}</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="cust-save-row">
-        <button type="submit" className="adm-btn adm-btn-primary adm-btn-full" disabled={saving}>
-          {saving ? "Saving…" : "Save all settings"}
-        </button>
-      </div>
-
-    </form>
-
-    {/* ── Embed Widget ── */}
-    <div className="cust-section cust-embed-section">
-      <div className="cust-embed-head">
-        <div>
-          <h3 className="cust-section-title">Embed Widget</h3>
-          <p className="cust-section-desc">Add the AI concierge to your hotel website with one line of code.</p>
-        </div>
-        <a href={`/widget/${slug}`} target="_blank" rel="noreferrer" className="adm-btn">
-          Preview →
-        </a>
-      </div>
-      <div className="cust-snippet-wrap">
-        <div className="cust-snippet-bar">
-          <span className="cust-snippet-lbl">Embed snippet</span>
-          <button type="button" className={`emb-copy-btn${copied ? " emb-copy-done" : ""}`} onClick={copySnippet}>
-            {copied
-              ? <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Copied!</>
-              : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy</>
-            }
-          </button>
-        </div>
-        <pre className="emb-snippet">{snippet}</pre>
-        <p className="emb-hint">Paste just before the <code>&lt;/body&gt;</code> tag on every page of your website. The snippet auto-reflects any accent colour or label changes you save above.</p>
-      </div>
-      <div className="cust-embed-links">
-        <a href={`/widget/${slug}`} target="_blank" rel="noreferrer" className="emb-test-link">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
-          Widget preview — <code>/widget/{slug}</code>
-        </a>
-        <a href="/embed-test.html" target="_blank" rel="noreferrer" className="emb-test-link">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
-          Demo hotel site — <code>/embed-test.html</code>
-        </a>
-      </div>
-    </div>
-    </>
-  );
-}
-
 // ── Rooms & pricing ───────────────────────────────────────────────────────────
 const EMPTY_ROOM = {
   code: "", name: "", description: "", beds: "", size_sqm: "",
@@ -3145,7 +2924,6 @@ function Embed({ a, slug }) {
             <strong>Label</strong> <code>{label}</code>
           </div>
         </div>
-        <p className="emb-hint">To change colour, position, or label go to the <strong>Customize</strong> tab.</p>
       </div>
 
       {/* ── Install steps ── */}
@@ -3472,7 +3250,6 @@ const NAV_GROUPS = [
     ["kb",            "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
   ]},
   { label: "Settings", items: [
-    ["customize",     "Customize",     "M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"],
     ["notifications", "Notifications", "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"],
     ["analytics",     "Analytics",     "M18 20V10M12 20V4M6 20v-6"],
   ]},
@@ -3639,7 +3416,6 @@ setLastRefresh(Date.now());
           {slug && tab === "rooms"         && <Rooms            a={a} slug={slug} toast={toast} currency={currency}/>}
           {slug && tab === "blocked"       && <BlockedDates     a={a} slug={slug} toast={toast}/>}
           {slug && tab === "notifications" && <Notifications    a={a} slug={slug} toast={toast}/>}
-          {slug && tab === "customize"     && <Customize        a={a} slug={slug} toast={toast}/>}
           {slug && tab === "analytics"     && <Analytics        a={a} slug={slug}/>}
         </main>
       </div>
