@@ -5116,73 +5116,140 @@ details[open].avail-unavail summary::before { content: "− "; }
   background: #fecaca;
 }
 
-.kb-form {
+/* ── Knowledge Base ────────────────────────────────────────────── */
+.kb-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.kb-header-meta { display: flex; align-items: center; gap: 6px; flex: 1; }
+.kb-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.kb-search-wrap { position: relative; display: flex; align-items: center; }
+.kb-search-icon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.kb-search-input {
+  padding: 7px 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.84rem;
+  background: var(--surface);
+  color: var(--ink);
+  width: 200px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  font-family: var(--ui);
+}
+.kb-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.kb-search-clear {
+  position: absolute; right: 8px;
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 1rem; line-height: 1;
+  padding: 2px 4px; border-radius: 4px;
+}
+.kb-search-clear:hover { color: var(--ink); }
+
+.kb-panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 20px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-
-.kb-form-actions {
-  display: flex;
-  gap: 10px;
+.kb-panel-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.95rem; font-weight: 600; color: var(--ink);
 }
+.kb-panel-hint { margin: 0; font-size: 0.84rem; color: var(--muted); line-height: 1.55; }
+.kb-form-actions { display: flex; gap: 10px; }
 
-.kb-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.kb-chunk {
-  background: var(--surface);
-  border: 1px solid var(--line);
+.kb-dropzone {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 6px;
+  padding: 28px 20px;
+  border: 2px dashed var(--line);
   border-radius: 10px;
-  padding: 14px 16px;
-  transition: border-color 0.15s;
+  cursor: pointer; text-align: center;
+  transition: border-color 0.15s, background 0.15s;
+  color: var(--muted); user-select: none;
 }
+.kb-dropzone:hover, .kb-dropzone-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  color: var(--ink);
+}
+.kb-dropzone-filled {
+  border-color: var(--accent); border-style: solid;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--ink);
+}
+.kb-dropzone-label { font-size: 0.88rem; }
+.kb-dropzone-browse { color: var(--accent); font-weight: 600; text-decoration: underline; }
+.kb-dropzone-filename { font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+.kb-dropzone-filesize { font-size: 0.75rem; color: var(--muted); }
+.kb-dropzone-change { font-size: 0.75rem; color: var(--muted); text-decoration: underline; }
 
-.kb-chunk-editing {
+.kb-groups { display: flex; flex-direction: column; gap: 10px; }
+.kb-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.kb-group-header {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 13px 16px;
+  background: none; border: none; cursor: pointer;
+  text-align: left; transition: background 0.12s;
+  font-family: var(--ui);
+}
+.kb-group-header:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.kb-group-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.kb-group-name { font-size: 0.88rem; font-weight: 600; color: var(--ink); flex: 1; }
+.kb-group-count { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.kb-group-chevron { transition: transform 0.2s ease; }
+.kb-group-chevron-open { transform: rotate(180deg); }
+.kb-group-chunks { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
+
+.kb-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  overflow: hidden;
+}
+.kb-card-editing {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
 }
-
-.kb-chunk-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+.kb-card-danger { border-color: #FCA5A5; background: #FFF5F5; }
+.kb-card-body { padding: 12px 14px; }
+.kb-card-text {
+  margin: 0; font-size: 0.86rem; line-height: 1.65;
+  color: var(--ink); white-space: pre-wrap; word-break: break-word;
 }
-
-.kb-source-tag {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  font: 600 0.75rem/1.6 var(--ui);
-  letter-spacing: 0.03em;
+.kb-card-toggle {
+  margin-top: 6px; background: none; border: none; cursor: pointer;
+  font-size: 0.78rem; color: var(--accent); font-weight: 600;
+  padding: 0; font-family: var(--ui);
 }
-
-.kb-chunk-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
+.kb-card-toggle:hover { opacity: 0.75; }
+.kb-card-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 2%, transparent);
 }
-
-.kb-chunk-content {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: var(--ink);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+.kb-card-chars { font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kb-card-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.kb-delete-label { font-size: 0.78rem; color: #DC2626; font-weight: 500; }
 
 /* ── Rooms & pricing ───────────────────────────────────────────── */
 .room-form {
@@ -5381,40 +5448,6 @@ details[open].avail-unavail summary::before { content: "− "; }
 }
 
 /* ── KB document upload ────────────────────────────────────────── */
-.kb-upload-form {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-}
-
-.kb-upload-hint {
-  font-size: 0.87rem;
-  line-height: 1.5;
-  color: var(--muted);
-  padding: 10px 14px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-radius: 7px;
-}
-
-.kb-file-input {
-  font-size: 0.87rem;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
-  cursor: pointer;
-  width: 100%;
-}
-
-.kb-upload-preview {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  color: var(--accent);
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-radius: 7px;
-}
 
 /* ── Customize tab ─────────────────────────────────────────────── */
 .cust-form {

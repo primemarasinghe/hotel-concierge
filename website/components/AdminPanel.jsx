@@ -1783,15 +1783,29 @@ function SuperProperties({ token, toast }) {
 }
 
 // ── Knowledge Base editor ─────────────────────────────────────────────────────
+const KB_SOURCE_PALETTES = [
+  { bg: "#EFF6FF", text: "#1D4ED8", border: "#BFDBFE", dot: "#3B82F6" },
+  { bg: "#F0FDF4", text: "#166534", border: "#BBF7D0", dot: "#22C55E" },
+  { bg: "#FFF7ED", text: "#9A3412", border: "#FED7AA", dot: "#F97316" },
+  { bg: "#FDF4FF", text: "#6B21A8", border: "#E9D5FF", dot: "#A855F7" },
+  { bg: "#FFFBEB", text: "#92400E", border: "#FDE68A", dot: "#F59E0B" },
+  { bg: "#FFF1F2", text: "#9F1239", border: "#FECDD3", dot: "#F43F5E" },
+];
+
 function KnowledgeBase({ a, slug, toast }) {
   const [rows, setRows] = useState(null);
-  const [editing, setEditing] = useState(null); // null | {id?, source, content}
+  const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadSource, setUploadSource] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [collapsed, setCollapsed] = useState(new Set());
+  const [expandedChunks, setExpandedChunks] = useState(new Set());
+  const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef(null);
 
   const load = useCallback(() => {
@@ -1800,9 +1814,48 @@ function KnowledgeBase({ a, slug, toast }) {
   }, [a, slug]);
   useEffect(() => { load(); }, [load]);
 
-  const startAdd = () => setEditing({ source: "", content: "" });
-  const startEdit = (row) => setEditing({ id: row.id, source: row.source, content: row.content });
+  const startAdd = () => { setEditing({ source: "", content: "" }); setUploadOpen(false); };
+  const startEdit = (row) => { setEditing({ id: row.id, source: row.source, content: row.content }); setUploadOpen(false); };
   const cancelEdit = () => setEditing(null);
+
+  const sources = useMemo(() => rows ? [...new Set(rows.map(r => r.source))].sort() : [], [rows]);
+
+  const sourceColorMap = useMemo(() => {
+    const map = {};
+    sources.forEach((s, i) => { map[s] = KB_SOURCE_PALETTES[i % KB_SOURCE_PALETTES.length]; });
+    return map;
+  }, [sources]);
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(r => r.source.toLowerCase().includes(q) || r.content.toLowerCase().includes(q));
+  }, [rows, search]);
+
+  const grouped = useMemo(() => {
+    const g = {};
+    filtered.forEach(r => { (g[r.source] = g[r.source] || []).push(r); });
+    return g;
+  }, [filtered]);
+
+  const groupedSources = useMemo(() => Object.keys(grouped).sort(), [grouped]);
+
+  function toggleCollapse(source) {
+    setCollapsed(prev => {
+      const next = new Set(prev);
+      next.has(source) ? next.delete(source) : next.add(source);
+      return next;
+    });
+  }
+
+  function toggleExpand(id) {
+    setExpandedChunks(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
 
   async function handleSave(e) {
     e.preventDefault();
@@ -1826,9 +1879,9 @@ function KnowledgeBase({ a, slug, toast }) {
     }
   }
 
-  async function handleDelete(id, source) {
-    if (!window.confirm(`Delete this chunk from "${source}"?`)) return;
+  async function handleDelete(id) {
     setDeleting(id);
+    setConfirmDelete(null);
     try {
       await a.deleteKb(slug, id);
       toast.success("Chunk deleted");
@@ -1859,37 +1912,104 @@ function KnowledgeBase({ a, slug, toast }) {
     }
   }
 
-  const sources = rows ? [...new Set(rows.map(r => r.source))].sort() : [];
+  const PREVIEW_LEN = 180;
 
   return (
     <>
-      <div className="adm-toolbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: "0.95rem", fontWeight: 600 }}>Knowledge Base</span>
-          {rows && (
-            <span className="badge badge-blue">{rows.length} chunk{rows.length !== 1 ? "s" : ""}</span>
-          )}
-          {rows && sources.length > 0 && (
-            <span style={{ fontSize: "0.78rem", opacity: 0.55 }}>{sources.length} source{sources.length !== 1 ? "s" : ""}</span>
-          )}
+      {/* ── Top bar ── */}
+      <div className="kb-header">
+        <div className="kb-header-meta">
+          {rows && <span className="badge badge-blue">{rows.length} chunk{rows.length !== 1 ? "s" : ""}</span>}
+          {rows && sources.length > 0 && <span className="badge">{sources.length} source{sources.length !== 1 ? "s" : ""}</span>}
         </div>
-        <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
-          <button className="adm-btn" onClick={() => { setUploadOpen(o => !o); setEditing(null); }}>
-            {uploadOpen ? "Cancel" : "↑ Upload doc"}
+        <div className="kb-header-right">
+          <div className="kb-search-wrap">
+            <svg className="kb-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+            </svg>
+            <input
+              className="kb-search-input"
+              placeholder="Search chunks…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            {search && (
+              <button type="button" className="kb-search-clear" onClick={() => setSearch("")} aria-label="Clear">×</button>
+            )}
+          </div>
+          <button type="button" className="adm-btn" onClick={() => { setUploadOpen(o => !o); setEditing(null); }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 5 }}>
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            {uploadOpen ? "Cancel" : "Upload doc"}
           </button>
           <button
+            type="button"
             className="adm-btn adm-btn-primary"
-            onClick={() => { editing && !editing.id ? cancelEdit() : startAdd(); setUploadOpen(false); }}
+            onClick={() => { editing && !editing.id ? cancelEdit() : startAdd(); }}
           >
             {editing && !editing.id ? "Cancel" : "+ Add chunk"}
           </button>
         </div>
       </div>
 
+      {/* ── Upload panel ── */}
       {uploadOpen && (
-        <form className="kb-form kb-upload-form" onSubmit={handleUpload}>
-          <div className="kb-upload-hint">
-            Upload a <strong>PDF</strong> or <strong>DOCX</strong> file — it will be automatically split into chunks and added to the knowledge base.
+        <form className="kb-panel" onSubmit={handleUpload}>
+          <div className="kb-panel-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            Upload Document
+          </div>
+          <p className="kb-panel-hint">PDF or DOCX — automatically split into chunks and added to the knowledge base.</p>
+          <div
+            className={`kb-dropzone${dragOver ? " kb-dropzone-active" : ""}${uploadFile ? " kb-dropzone-filled" : ""}`}
+            onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={e => {
+              e.preventDefault(); setDragOver(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f && (f.name.endsWith(".pdf") || f.name.endsWith(".docx"))) {
+                setUploadFile(f);
+                if (!uploadSource.trim()) setUploadSource(f.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "));
+              }
+            }}
+            onClick={() => fileRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={e => e.key === "Enter" && fileRef.current?.click()}
+          >
+            {uploadFile ? (
+              <>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <span className="kb-dropzone-filename">{uploadFile.name}</span>
+                <span className="kb-dropzone-filesize">{(uploadFile.size / 1024).toFixed(0)} KB</span>
+                <span className="kb-dropzone-change">Click to change file</span>
+              </>
+            ) : (
+              <>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+                  <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+                </svg>
+                <span className="kb-dropzone-label">Drag & drop here, or <span className="kb-dropzone-browse">browse</span></span>
+                <span className="kb-dropzone-filesize">PDF or DOCX · Max 10 MB</span>
+              </>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".pdf,.docx"
+              style={{ display: "none" }}
+              onChange={e => {
+                const f = e.target.files?.[0] || null;
+                setUploadFile(f);
+                if (f && !uploadSource.trim()) setUploadSource(f.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "));
+              }}
+            />
           </div>
           <div className="adm-field">
             <label htmlFor="kb-upload-source">Source / Category *</label>
@@ -1907,34 +2027,8 @@ function KnowledgeBase({ a, slug, toast }) {
               </datalist>
             )}
           </div>
-          <div className="adm-field">
-            <label htmlFor="kb-upload-file">File *</label>
-            <input
-              id="kb-upload-file"
-              ref={fileRef}
-              type="file"
-              required
-              accept=".pdf,.docx"
-              className="kb-file-input"
-              onChange={e => {
-                const f = e.target.files?.[0] || null;
-                setUploadFile(f);
-                if (f && !uploadSource.trim()) {
-                  setUploadSource(f.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "));
-                }
-              }}
-            />
-            <span className="adm-field-hint">Maximum 10 MB · PDF or DOCX only</span>
-          </div>
-          {uploadFile && (
-            <div className="kb-upload-preview">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              <span>{uploadFile.name}</span>
-              <span style={{ opacity: 0.5 }}>({(uploadFile.size / 1024).toFixed(0)} KB)</span>
-            </div>
-          )}
           <div className="kb-form-actions">
-            <button type="submit" className="adm-btn adm-btn-primary" disabled={uploading || !uploadFile}>
+            <button type="submit" className="adm-btn adm-btn-primary" disabled={uploading || !uploadFile || !uploadSource.trim()}>
               {uploading ? "Uploading & chunking…" : "Upload & add to KB"}
             </button>
             <button type="button" className="adm-btn" onClick={() => { setUploadOpen(false); setUploadFile(null); setUploadSource(""); }}>Cancel</button>
@@ -1942,14 +2036,24 @@ function KnowledgeBase({ a, slug, toast }) {
         </form>
       )}
 
+      {/* ── Add / Edit panel ── */}
       {editing && (
-        <form className="kb-form" onSubmit={handleSave}>
+        <form className="kb-panel" onSubmit={handleSave}>
+          <div className="kb-panel-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {editing.id
+                ? <><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></>
+                : <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>
+              }
+            </svg>
+            {editing.id ? "Edit Chunk" : "New Chunk"}
+          </div>
           <div className="adm-field">
             <label htmlFor="kb-source">Source / Category *</label>
             <input
               id="kb-source"
               required
-              placeholder="e.g. Policies, FAQ, Dining, Rooms"
+              placeholder="e.g. Policies, FAQ, Rooms"
               value={editing.source}
               onChange={e => setEditing(ed => ({ ...ed, source: e.target.value }))}
               list="kb-sources-list"
@@ -1982,38 +2086,121 @@ function KnowledgeBase({ a, slug, toast }) {
         </form>
       )}
 
-      {rows === null ? (
+      {/* ── Loading ── */}
+      {rows === null && (
         <div className="adm-spinner-wrap"><span className="adm-spinner" /></div>
-      ) : rows.length === 0 ? (
+      )}
+
+      {/* ── Empty state ── */}
+      {rows?.length === 0 && (
         <div className="adm-empty">
           <p>No knowledge chunks yet.</p>
           <p style={{ fontSize: "0.85rem", opacity: 0.6 }}>Add chunks to teach the AI about your property's policies, FAQs, facilities, and more.</p>
         </div>
-      ) : (
-        <div className="kb-list">
-          {rows.map(row => (
-            <div className={`kb-chunk${editing?.id === row.id ? " kb-chunk-editing" : ""}`} key={row.id}>
-              <div className="kb-chunk-header">
-                <span className="kb-source-tag">{row.source}</span>
-                <div className="kb-chunk-actions">
-                  <button
-                    className="adm-btn adm-btn-sm"
-                    onClick={() => editing?.id === row.id ? cancelEdit() : startEdit(row)}
+      )}
+
+      {/* ── Search empty ── */}
+      {rows?.length > 0 && filtered.length === 0 && (
+        <div className="adm-empty">
+          <p>No chunks match "<strong>{search}</strong>"</p>
+          <button type="button" className="adm-btn" style={{ marginTop: 8 }} onClick={() => setSearch("")}>Clear search</button>
+        </div>
+      )}
+
+      {/* ── Grouped list ── */}
+      {filtered.length > 0 && (
+        <div className="kb-groups">
+          {groupedSources.map(source => {
+            const chunks = grouped[source];
+            const c = sourceColorMap[source] || KB_SOURCE_PALETTES[0];
+            const isCollapsed = collapsed.has(source);
+            return (
+              <div className="kb-group" key={source}>
+                <button type="button" className="kb-group-header" onClick={() => toggleCollapse(source)}>
+                  <span className="kb-group-dot" style={{ background: c.dot }} />
+                  <span className="kb-group-name">{source}</span>
+                  <span className="kb-group-count" style={{ background: c.bg, color: c.text, border: `1px solid ${c.border}` }}>
+                    {chunks.length}
+                  </span>
+                  <svg
+                    className={`kb-group-chevron${isCollapsed ? "" : " kb-group-chevron-open"}`}
+                    width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                    style={{ marginLeft: "auto", flexShrink: 0 }}
                   >
-                    {editing?.id === row.id ? "Cancel" : "Edit"}
-                  </button>
-                  <button
-                    className="adm-btn adm-btn-sm adm-btn-danger"
-                    disabled={deleting === row.id}
-                    onClick={() => handleDelete(row.id, row.source)}
-                  >
-                    {deleting === row.id ? "…" : "Delete"}
-                  </button>
-                </div>
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+
+                {!isCollapsed && (
+                  <div className="kb-group-chunks">
+                    {chunks.map(row => {
+                      const isExpanded = expandedChunks.has(row.id);
+                      const needsTruncate = row.content.length > PREVIEW_LEN;
+                      const displayText = needsTruncate && !isExpanded
+                        ? row.content.slice(0, PREVIEW_LEN) + "…"
+                        : row.content;
+                      const isEditing = editing?.id === row.id;
+                      const isPendingDelete = confirmDelete === row.id;
+
+                      return (
+                        <div
+                          className={`kb-card${isEditing ? " kb-card-editing" : ""}${isPendingDelete ? " kb-card-danger" : ""}`}
+                          key={row.id}
+                        >
+                          <div className="kb-card-body">
+                            <p className="kb-card-text">{displayText}</p>
+                            {needsTruncate && (
+                              <button type="button" className="kb-card-toggle" onClick={() => toggleExpand(row.id)}>
+                                {isExpanded ? "Show less ↑" : "Show more ↓"}
+                              </button>
+                            )}
+                          </div>
+                          <div className="kb-card-footer">
+                            <span className="kb-card-chars">{row.content.length} chars</span>
+                            <div className="kb-card-actions">
+                              {isPendingDelete ? (
+                                <>
+                                  <span className="kb-delete-label">Delete this chunk?</span>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-sm adm-btn-danger"
+                                    disabled={deleting === row.id}
+                                    onClick={() => handleDelete(row.id)}
+                                  >
+                                    {deleting === row.id ? "…" : "Yes, delete"}
+                                  </button>
+                                  <button type="button" className="adm-btn adm-btn-sm" onClick={() => setConfirmDelete(null)}>
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-sm"
+                                    onClick={() => isEditing ? cancelEdit() : startEdit(row)}
+                                  >
+                                    {isEditing ? "Cancel edit" : "Edit"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-sm adm-btn-danger"
+                                    onClick={() => setConfirmDelete(row.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <p className="kb-chunk-content">{row.content}</p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </>
@@ -2477,7 +2664,7 @@ const EMPTY_ROOM = {
 
 function RoomForm({ initial, onSave, onCancel, saving, currency }) {
   const [f, setF] = useState(initial);
-  const [imgOk, setImgOk] = useState(!!initial.image_url);
+  const [imgOk, setImgOk] = useState(true);
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
   return (
     <form className="room-form" onSubmit={e => { e.preventDefault(); onSave(f); }}>
@@ -2539,10 +2726,10 @@ function RoomForm({ initial, onSave, onCancel, saving, currency }) {
       </div>
       <div className="adm-field">
         <label htmlFor="rf-img">Image URL</label>
-        <input id="rf-img" type="url" placeholder="https://…"
+        <input id="rf-img" type="text" placeholder="https://… or /images/rooms/filename.jpg"
           value={f.image_url}
-          onChange={e => { set("image_url", e.target.value); setImgOk(false); }} />
-        <span className="adm-field-hint">Paste any public image URL — shown on the guest-facing rooms page.</span>
+          onChange={e => { set("image_url", e.target.value); setImgOk(true); }} />
+        <span className="adm-field-hint">External URL <strong>or</strong> local path — drop files in <code>website/public/images/rooms/</code> and use <code>/images/rooms/filename.jpg</code>.</span>
         {f.image_url && (
           <div className="room-img-preview">
             {imgOk ? (
