@@ -231,3 +231,9 @@ Tests reset the target database on each run — point them at a separate one. Co
 | `STAFF_EMAIL` | No | Where new-booking alerts are sent |
 | `CORS_ORIGINS` | No | Comma-separated origins; default `*` |
 | `HISTORY_TURNS` | No | Past messages fed to agent; default 20 |
+| `PAYHERE_MERCHANT_ID` | No | PayHere merchant ID (enables Pay Now button in chat) |
+| `PAYHERE_MERCHANT_SECRET` | No | PayHere merchant secret (used for hash verification) |
+| `PAYHERE_SANDBOX` | No | `true` for sandbox, `false` for live; default `true` |
+| `PAYHERE_NOTIFY_URL` | No | Publicly reachable URL for PayHere IPN — use ngrok for local dev |
+| `PAYHERE_RETURN_URL` | No | Where PayHere redirects after successful payment |
+| `PAYHERE_CANCEL_URL` | No | Where PayHere redirects on payment cancel |

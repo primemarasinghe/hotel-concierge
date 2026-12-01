@@ -120,6 +120,8 @@ class Booking(Base):
     discount_amount: Mapped[float] = mapped_column(Float, default=0)
     review_email_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     pre_arrival_email_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    payment_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    payment_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

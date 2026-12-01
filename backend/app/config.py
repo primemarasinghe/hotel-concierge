@@ -33,5 +33,16 @@ class Settings(BaseSettings):
     staff_email: str = ""          # where new-booking alerts are sent
     email_enabled: bool = True
 
+    # ── PayHere (optional — sandbox) ─────────────────────────────────────────
+    # Get credentials from sandbox.payhere.lk → Sign In → Settings
+    # payhere_notify_url must be publicly reachable for PayHere to POST to it.
+    # Use ngrok for local dev: ngrok http 8000  → set https://xxxx.ngrok.io/api/payhere/notify
+    payhere_merchant_id: str = ""
+    payhere_merchant_secret: str = ""
+    payhere_sandbox: bool = True
+    payhere_notify_url: str = ""
+    payhere_return_url: str = "http://localhost:3001/payment/return"
+    payhere_cancel_url: str = "http://localhost:3001/payment/cancel"
+
 
 settings = Settings()

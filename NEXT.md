@@ -4,7 +4,6 @@
 
 | Feature | Notes |
 |---|---|
-| **Payment integration** | PayHere (LKR) or Stripe; generate a payment link on booking confirmation; mark booking `paid` on webhook |
 | **WhatsApp channel** | Reuse `ConciergeAgent.run`; map phone number → session id via Twilio / Meta Cloud API |
 | **OTA sync** | Two-way sync with a channel manager (Siteminder, Cloudbeds) so inventory and bookings flow both ways |
 
@@ -78,3 +77,4 @@
 - ✅ Pre-arrival and review emails (auto-dispatch every hour)
 - ✅ Analytics tab (revenue, occupancy, sources, lead time, room performance)
 - ✅ Pricing with no tax/service charge (exact room rate)
+- ✅ PayHere sandbox payment — Pay Now button in chat after booking; IPN webhook auto-confirms booking + sends email

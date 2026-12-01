@@ -89,6 +89,73 @@ function CopyButton({ text }) {
   );
 }
 
+function PayNowButton({ slug, reference }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState("");
+
+  async function handlePay() {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/properties/${slug}/bookings/${reference}/pay`);
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.detail || "Payment unavailable — please try again.");
+      }
+      const d = await res.json();
+      const url = d.sandbox
+        ? "https://sandbox.payhere.lk/pay/checkout"
+        : "https://www.payhere.lk/pay/checkout";
+
+      const form = document.createElement("form");
+      form.method  = "POST";
+      form.action  = url;
+      form.style.display = "none";
+      const fields = {
+        merchant_id: d.merchant_id,
+        return_url:  d.return_url,
+        cancel_url:  d.cancel_url,
+        notify_url:  d.notify_url,
+        order_id:    d.order_id,
+        items:       d.items,
+        currency:    d.currency,
+        amount:      d.amount,
+        first_name:  d.first_name,
+        last_name:   d.last_name,
+        email:       d.email,
+        phone:       d.phone,
+        address:     d.address,
+        city:        d.city,
+        country:     d.country,
+        hash:        d.hash,
+      };
+      for (const [k, v] of Object.entries(fields)) {
+        const inp = document.createElement("input");
+        inp.type = "hidden"; inp.name = k; inp.value = v;
+        form.appendChild(inp);
+      }
+      document.body.appendChild(form);
+      form.submit();
+    } catch (e) {
+      setError(e.message);
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="folio-pay">
+      {error && <p className="folio-pay-error">{error}</p>}
+      <button className="folio-pay-btn" onClick={handlePay} disabled={loading}>
+        {loading
+          ? <><span className="folio-pay-spin" />Redirecting…</>
+          : <>Pay Now &rarr;</>
+        }
+      </button>
+      <p className="folio-pay-note">Secure payment via PayHere</p>
+    </div>
+  );
+}
+
 function RoomCardsCard({ data, onSend }) {
   return (
     <div className="room-cards-wrap">
@@ -370,7 +437,7 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
 
 const STATUS_LABEL = { pending: "Awaiting confirmation", confirmed: "Confirmed", cancelled: "Cancelled" };
 
-export function EventCard({ event, onSend = () => {}, guestEmail = null }) {
+export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = "" }) {
   const d = event.data;
 
   if (event.type === "room_cards") {
@@ -411,8 +478,11 @@ export function EventCard({ event, onSend = () => {}, guestEmail = null }) {
           <dt>Total</dt>
           <dd className="folio-total">{money(d.total, d.currency)}</dd>
         </dl>
-        {d.status === "pending" && (
-          <p className="folio-note">We&apos;ll email {d.guest_name.split(" ")[0]} to confirm and arrange payment.</p>
+        {d.status === "pending" && event.type === "booking_created" && slug && (
+          <PayNowButton slug={slug} reference={d.reference} />
+        )}
+        {d.status === "pending" && !(event.type === "booking_created" && slug) && (
+          <p className="folio-note">We&apos;ll email you once your booking is confirmed.</p>
         )}
       </div>
     );
@@ -1142,7 +1212,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
                   {m.role === "assistant" ? <RichText text={m.content} /> : <p>{m.content}</p>}
                 </div>
               )}
-              {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} />)}
+              {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} />)}
             </div>
             {m.role === "user" && <UserAvatar />}
           </div>
@@ -1157,7 +1227,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
                   <RichText text={streamContent} />
                 </div>
               )}
-              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} />)}
+              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} />)}
             </div>
           </div>
         )}

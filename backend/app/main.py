@@ -1,5 +1,6 @@
 import asyncio
 import calendar as cal
+import hashlib
 import json
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -530,6 +531,88 @@ def guest_delete_booking(reference: str, body: GuestCancelIn, db: Session = Depe
     db.delete(b)
     db.commit()
     return {"deleted": True}
+
+
+# ── PayHere ───────────────────────────────────────────────────────────────────
+
+def _payhere_hash(merchant_id: str, order_id: str, amount: str, currency: str, secret: str) -> str:
+    secret_md5 = hashlib.md5(secret.encode()).hexdigest().upper()
+    raw = f"{merchant_id}{order_id}{amount}{currency}{secret_md5}"
+    return hashlib.md5(raw.encode()).hexdigest().upper()
+
+
+@app.get("/api/properties/{slug}/bookings/{reference}/pay")
+def booking_pay_data(reference: str, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
+    """Return PayHere payment form data for a pending booking (guest-facing, no auth required)."""
+    if not settings.payhere_merchant_id:
+        raise HTTPException(503, "Payment not configured")
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+    if b.status != "pending":
+        raise HTTPException(400, f"Booking is already {b.status}")
+
+    amount_str = f"{b.total_amount:.2f}"
+    parts = b.guest_name.strip().split(" ", 1)
+    first_name = parts[0]
+    last_name = parts[1] if len(parts) > 1 else "."
+
+    return {
+        "sandbox": settings.payhere_sandbox,
+        "merchant_id": settings.payhere_merchant_id,
+        "return_url": f"{settings.payhere_return_url}?ref={reference}",
+        "cancel_url": f"{settings.payhere_cancel_url}?ref={reference}",
+        "notify_url": settings.payhere_notify_url,
+        "order_id": reference,
+        "items": f"Stay at {prop.name}",
+        "currency": b.currency,
+        "amount": amount_str,
+        "first_name": first_name,
+        "last_name": last_name,
+        "email": b.email,
+        "phone": b.phone,
+        "address": prop.location,
+        "city": "Sigiriya",
+        "country": "Sri Lanka",
+        "hash": _payhere_hash(settings.payhere_merchant_id, reference, amount_str, b.currency, settings.payhere_merchant_secret),
+    }
+
+
+@app.post("/api/payhere/notify")
+async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """PayHere IPN (Instant Payment Notification) — called by PayHere servers after payment."""
+    if not settings.payhere_merchant_id or not settings.payhere_merchant_secret:
+        return Response(content="NOT_CONFIGURED", status_code=200)
+
+    form = await request.form()
+    merchant_id    = form.get("merchant_id", "")
+    order_id       = form.get("order_id", "")        # = booking reference
+    payhere_amount = form.get("payhere_amount", "")
+    payhere_curr   = form.get("payhere_currency", "")
+    status_code    = form.get("status_code", "")
+    md5sig         = form.get("md5sig", "")
+
+    # IPN hash: MD5(merchant_id + order_id + payhere_amount + payhere_currency + status_code + strtoupper(MD5(secret)))
+    secret_md5 = hashlib.md5(settings.payhere_merchant_secret.encode()).hexdigest().upper()
+    local_sig = hashlib.md5(
+        f"{merchant_id}{order_id}{payhere_amount}{payhere_curr}{status_code}{secret_md5}".encode()
+    ).hexdigest().upper()
+
+    if local_sig != md5sig.upper():
+        return Response(content="HASH_MISMATCH", status_code=200)
+
+    if status_code == "2":  # Payment successful
+        b = db.scalar(select(Booking).where(Booking.reference == order_id))
+        if b and b.status == "pending":
+            b.status = "confirmed"
+            b.payment_id = str(form.get("payment_id", ""))
+            b.payment_status = "paid"
+            db.commit()
+            prop = db.get(Property, b.property_id)
+            if prop:
+                background_tasks.add_task(em.booking_confirmed, _booking_email_data(b), _prop_email_data(prop))
+
+    return Response(content="OK", status_code=200)
 
 
 @app.get("/api/properties/{slug}/rooms/{room_code}/unavailable-dates")
