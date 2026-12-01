@@ -319,8 +319,8 @@ def pre_arrival(d: dict, prop: dict) -> None:
             ("Duration",  f"{nights} night{'s' if nights != 1 else ''}"),
             ("Reference", f"<span style='font-family:monospace;letter-spacing:.05em;'>{d['reference']}</span>"),
         ],
-        note=(f"Need an airport transfer, early check-in, or have any special requests? "
-              f"Reply to this email or call us on {prop.get('phone', '')} — we're happy to help before you arrive."),
+        note=(f"Have any questions, special requests, or need directions to the villa? "
+              f"Reply to this email or call us on {prop.get('phone', '')} — we're looking forward to welcoming you."),
     )
     _send(d["email"], f"Your stay is coming up — {prop['name']}", html, from_name=prop["name"])
 

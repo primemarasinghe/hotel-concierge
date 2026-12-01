@@ -175,15 +175,13 @@ def quote(db: Session, prop: Property, rt: RoomType, check_in: date, check_out: 
         )
 
     discounted = subtotal - promo_discount
-    service = discounted * prop.service_charge_pct / 100
-    tax = (discounted + service) * prop.tax_pct / 100
     result = {
         "room_type": rt.code, "room_name": rt.name, "nights": n, "units": units,
         "meal_plan": meal_plan, "currency": prop.currency,
         "nightly": nightly,
-        "subtotal": round(subtotal, 2), "service_charge": round(service, 2),
-        "taxes": round(tax, 2), "total": round(discounted + service + tax, 2),
-        "avg_per_night": round((discounted + service + tax) / n, 2),
+        "subtotal": round(subtotal, 2), "service_charge": 0, "taxes": 0,
+        "total": round(discounted, 2),
+        "avg_per_night": round(discounted / n, 2),
     }
     if promo_discount:
         result["promo_code"] = promo_code.strip().upper()

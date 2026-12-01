@@ -221,18 +221,6 @@ function QuoteCard({ data, onSend }) {
           <span>Room ({data.nights} night{data.nights !== 1 ? "s" : ""} × {data.units} unit{data.units > 1 ? "s" : ""})</span>
           <span>{money(data.subtotal, data.currency)}</span>
         </div>
-        {data.service_charge > 0 && (
-          <div className="quote-line quote-line-muted">
-            <span>Service charge</span>
-            <span>{money(data.service_charge, data.currency)}</span>
-          </div>
-        )}
-        {data.taxes > 0 && (
-          <div className="quote-line quote-line-muted">
-            <span>Taxes</span>
-            <span>{money(data.taxes, data.currency)}</span>
-          </div>
-        )}
       </div>
       <div className="quote-total-row">
         <span>Total</span>

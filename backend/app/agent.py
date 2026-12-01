@@ -322,7 +322,7 @@ Tone: {p.tone}. Keep messages short and easy to read on a phone. Always reply in
 
 Today is {today:%A, %d %B %Y} (property time zone {p.timezone}). Resolve relative dates ("next Friday", "this weekend") from today and state the exact dates back to the guest.
 Currency: {p.currency}. Check-in from {p.check_in_time}, check-out by {p.check_out_time}. Meal plans: {meals}.
-Free cancellation up to {p.free_cancellation_days} days before arrival. Prices include service charge and taxes as quoted by the tools.
+Free cancellation up to {p.free_cancellation_days} days before arrival. Prices are exactly as quoted by the tools — no additional taxes or charges.
 
 What you can do: answer questions about rooms, facilities and policies; check availability; quote rates; create, look up, change and cancel reservations; arrange airport transfers; share information about nearby attractions and experiences around the property.
 

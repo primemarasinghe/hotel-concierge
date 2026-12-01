@@ -109,8 +109,8 @@ function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blu
 function occBarColor(pct) {
   if (pct >= 80) return "#EF4444";
   if (pct >= 60) return "#F59E0B";
-  if (pct >= 25) return "#3B82F6";
-  return "#CBD5E1";
+  if (pct >= 25) return "#D4A843";
+  return "#E8DCC8";
 }
 
 function Occupancy({ days }) {
@@ -295,82 +295,83 @@ function Overview({ a, slug, goTo }) {
   }, [a, slug]);
   if (!s) return <div className="adm-loading">Loading overview…</div>;
 
-  const dateLabel = fmtDate(s.today, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const hour       = new Date().getHours();
+  const greeting   = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const dateLabel  = fmtDate(s.today, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const totalUnits = s.occupancy?.[0]?.total ?? 0;
-  const occPct = totalUnits ? Math.round((s.in_house / totalUnits) * 100) : 0;
-  const urgentCount = (s.pending ?? 0) + (s.open_handoffs ?? 0);
+  const occPct     = totalUnits ? Math.round((s.in_house / totalUnits) * 100) : 0;
 
   return (
-    <div className="overview-wrap">
+    <div className="ov-wrap">
 
-      {/* ── Page header ── */}
-      <div className="overview-head">
-        <div className="overview-head-left">
-          <p className="overview-date">{dateLabel}</p>
-          <h2 className="overview-title">Today's Overview</h2>
+      {/* ── Hero header ── */}
+      <div className="ov-hero">
+        <div className="ov-hero-text">
+          <p className="ov-hero-date">{dateLabel}</p>
+          <h2 className="ov-hero-title">{greeting}</h2>
+          <p className="ov-hero-sub">Here's your day at Leisureville Sigiriya</p>
         </div>
-        {urgentCount > 0 && (
-          <div className="overview-alert-pill">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/>
-            </svg>
-            <span>{urgentCount} action{urgentCount !== 1 ? "s" : ""} needed</span>
+        {totalUnits > 0 && (
+          <div className="ov-hero-occ">
+            <div className="ov-hero-occ-num">{occPct}<span>%</span></div>
+            <div className="ov-hero-occ-label">occupied tonight</div>
+            <div className="ov-occ-track">
+              <div className="ov-occ-fill" style={{ width: `${occPct}%` }} />
+            </div>
+            <div className="ov-hero-occ-rooms">{s.in_house} of {totalUnits} rooms</div>
           </div>
         )}
       </div>
 
-      {/* ── At a Glance ── */}
-      <section className="overview-section">
-        <h3 className="overview-section-label">At a Glance</h3>
-        <div className="ov-glance-grid">
-          <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today" />
-          <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today" />
-          <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight" />
-          {totalUnits > 0 && (
-            <div className="stat-card stat-teal">
-              <div className="stat-card-deco" aria-hidden="true">
-                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 3v18h18M7 16l4-4 4 4 4-4"/>
-                </svg>
-              </div>
-              <div className="stat-card-icon">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 3v18h18M7 16l4-4 4 4 4-4"/>
-                </svg>
-              </div>
-              <div className="stat-card-n">{occPct}%</div>
-              <div className="stat-card-l">Occupancy tonight · {s.in_house}/{totalUnits} rooms</div>
-              <div className="stat-occ-bar-wrap" aria-hidden="true">
-                <div className="stat-occ-bar" style={{ width: `${occPct}%` }} />
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
+      {/* ── 3 stat cards ── */}
+      <div className="ov-glance-3">
+        <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today" />
+        <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today" />
+        <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight" />
+      </div>
 
-      {/* ── Needs Attention ── */}
+      {/* ── Needs attention compact banner ── */}
       {(s.pending > 0 || s.open_handoffs > 0) && (
-        <section className="overview-section">
-          <h3 className="overview-section-label overview-section-label--alert">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <div className="ov-attention-strip">
+          <div className="ov-attention-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/>
             </svg>
-            Needs Attention
-          </h3>
-          <div className="ov-action-grid">
-            {s.pending > 0 && <StatCard color="amber" iconKey="pending"    value={s.pending}               label="Pending confirmations"  action="Confirm now" onClick={() => goTo("bookings")}       urgent />}
-{s.open_handoffs > 0 && <StatCard color="rose" iconKey="handoffs" value={s.open_handoffs}      label="Guests needing staff"    action="View"        onClick={() => goTo("conversations")} urgent />}
+            <span>
+              {s.pending > 0 && `${s.pending} booking${s.pending !== 1 ? "s" : ""} pending confirmation`}
+              {s.pending > 0 && s.open_handoffs > 0 && " · "}
+              {s.open_handoffs > 0 && `${s.open_handoffs} open conversation${s.open_handoffs !== 1 ? "s" : ""} need staff`}
+            </span>
           </div>
-        </section>
+          <div className="ov-attention-actions">
+            {s.pending > 0 && (
+              <button className="ov-attention-btn" onClick={() => goTo("bookings")}>
+                Review bookings
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              </button>
+            )}
+            {s.open_handoffs > 0 && (
+              <button className="ov-attention-btn" onClick={() => goTo("conversations")}>
+                View messages
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
-      {/* ── Charts row: Occupancy (left) + Revenue KPIs (right) ── */}
+      {/* ── Charts row: Occupancy (left 3fr) + Revenue panel (right 2fr) ── */}
       <div className="ov-charts-row">
+
+        {/* Occupancy 14-day forecast */}
         <div className="ov-chart-card ov-chart-card--fill">
           <div className="ov-chart-card-head">
-            <span className="ov-chart-card-title">14-Day Occupancy Forecast</span>
+            <div>
+              <span className="ov-chart-card-title">14-Day Occupancy</span>
+              <span className="ov-chart-card-sub" style={{ marginLeft: 8 }}>rooms per night</span>
+            </div>
             <div className="occ-legend">
-              {[["#3B82F6","Normal"],["#F59E0B","High"],["#EF4444","Full"]].map(([c,l]) => (
+              {[["#D4A843","Normal"],["#F59E0B","High"],["#EF4444","Full"]].map(([c,l]) => (
                 <span key={l} className="occ-legend-item">
                   <span className="occ-legend-dot" style={{ background: c }} />
                   {l}
@@ -381,36 +382,39 @@ function Overview({ a, slug, goTo }) {
           <Occupancy days={s.occupancy} />
         </div>
 
-        <div className="ov-chart-card">
+        {/* Revenue snapshot */}
+        <div className="ov-chart-card ov-rev-panel">
           <div className="ov-chart-card-head">
-            <span className="ov-chart-card-title">Revenue Performance</span>
+            <span className="ov-chart-card-title">Revenue</span>
             <span className="ov-chart-card-sub">month-to-date</span>
           </div>
-          <div className="rev-kpis">
-            <div className="rev-kpi rev-kpi-hero">
-              <span className="rev-kpi-label">This Month</span>
-              <span className="rev-kpi-value">{money(s.revenue_mtd, s.currency)}</span>
-              <span className="rev-kpi-sub">confirmed check-ins</span>
+
+          <div className="ov-rev-hero">
+            <span className="ov-rev-hero-label">This Month</span>
+            <span className="ov-rev-hero-value">{money(s.revenue_mtd, s.currency)}</span>
+            <span className="ov-rev-hero-sub">confirmed check-ins</span>
+          </div>
+
+          <div className="ov-rev-kpi-grid">
+            <div className="ov-rev-kpi">
+              <span className="ov-rev-kpi-label">Next 30 Days</span>
+              <span className="ov-rev-kpi-val">{money(s.revenue_next30, s.currency)}</span>
+              <span className="ov-rev-kpi-hint">confirmed + pending</span>
             </div>
-            <div className="rev-kpi">
-              <span className="rev-kpi-label">Next 30 Days</span>
-              <span className="rev-kpi-value">{money(s.revenue_next30, s.currency)}</span>
-              <span className="rev-kpi-sub">confirmed + pending</span>
+            <div className="ov-rev-kpi">
+              <span className="ov-rev-kpi-label">ADR</span>
+              <span className="ov-rev-kpi-val">{money(s.adr_mtd, s.currency)}</span>
+              <span className="ov-rev-kpi-hint">avg daily rate MTD</span>
             </div>
-            <div className="rev-kpi">
-              <span className="rev-kpi-label">ADR</span>
-              <span className="rev-kpi-value">{money(s.adr_mtd, s.currency)}</span>
-              <span className="rev-kpi-sub">avg daily rate (MTD)</span>
+            <div className="ov-rev-kpi">
+              <span className="ov-rev-kpi-label">RevPAR</span>
+              <span className="ov-rev-kpi-val">{money(s.revpar_mtd, s.currency)}</span>
+              <span className="ov-rev-kpi-hint">rev per avail room</span>
             </div>
-            <div className="rev-kpi">
-              <span className="rev-kpi-label">RevPAR</span>
-              <span className="rev-kpi-value">{money(s.revpar_mtd, s.currency)}</span>
-              <span className="rev-kpi-sub">rev per available room</span>
-            </div>
-            <div className="rev-kpi">
-              <span className="rev-kpi-label">Occupancy</span>
-              <span className="rev-kpi-value">{s.occupancy_pct_mtd ?? 0}%</span>
-              <span className="rev-kpi-sub">room nights sold (MTD)</span>
+            <div className="ov-rev-kpi">
+              <span className="ov-rev-kpi-label">Occupancy MTD</span>
+              <span className="ov-rev-kpi-val">{s.occupancy_pct_mtd ?? 0}%</span>
+              <span className="ov-rev-kpi-hint">room nights sold</span>
             </div>
           </div>
         </div>
@@ -1562,7 +1566,7 @@ const EMPTY_PROP_FORM = {
   timezone: "Asia/Colombo", reference_prefix: "", check_in_time: "14:00",
   check_out_time: "11:00", assistant_name: "Concierge",
   tone: "warm, concise and professional",
-  tax_pct: 0, service_charge_pct: 0, free_cancellation_days: 7,
+  free_cancellation_days: 7,
   admin_email: "", admin_password: "",
 };
 
@@ -1703,16 +1707,6 @@ function SuperProperties({ token, toast }) {
                 <label htmlFor="pf-co">Check-out time</label>
                 <input id="pf-co" type="time" value={form.check_out_time}
                   onChange={e => set("check_out_time", e.target.value)} />
-              </div>
-              <div className="adm-field">
-                <label htmlFor="pf-tax">Tax %</label>
-                <input id="pf-tax" type="number" min="0" max="100" step="0.1" value={form.tax_pct}
-                  onChange={e => set("tax_pct", parseFloat(e.target.value)||0)} />
-              </div>
-              <div className="adm-field">
-                <label htmlFor="pf-svc">Service charge %</label>
-                <input id="pf-svc" type="number" min="0" max="100" step="0.1" value={form.service_charge_pct}
-                  onChange={e => set("service_charge_pct", parseFloat(e.target.value)||0)} />
               </div>
               <div className="adm-field">
                 <label htmlFor="pf-cancel">Free cancellation days</label>
@@ -2467,188 +2461,13 @@ function Rooms({ a, slug, toast, currency }) {
 }
 
 // ── Admin shell ───────────────────────────────────────────────────────────────
-// ── Notifications / Email ─────────────────────────────────────────────────────
-
-const EMAIL_FLOWS = [
-  { icon: "M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zM22 6l-10 7L2 6", label: "Booking received",    desc: "Guest gets an email the moment they book through the AI chat." },
-  { icon: "M20 6L9 17l-5-5",                                                                                label: "Booking confirmed",   desc: "Guest gets a confirmation email when you confirm in the Bookings tab." },
-  { icon: "M18 6L6 18M6 6l12 12",                                                                           label: "Booking cancelled",   desc: "Guest gets a cancellation notice when you cancel a booking." },
-  { icon: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm.5 5v5.25l4.5 2.67-.75 1.23L11 13V7h1.5z", label: "Pre-arrival (48h)", desc: "Reminder sent automatically 48 h before check-in. Runs every hour." },
-  { icon: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",  label: "Review request",      desc: "Sent after check-out (within 30 days). Runs automatically every hour." },
-];
-
-function Notifications({ a, slug, toast }) {
-  const [data, setData]  = useState(null);
-  const [busy, setBusy]  = useState("");
-
-  const load = () => a.notifications(slug).then(setData).catch(() => {});
-  useEffect(() => { load(); }, [slug]);
-
-  async function sendPreArrival() {
-    setBusy("pre");
-    try { const r = await a.sendPreArrival(slug); toast.success(`Sent ${r.sent} pre-arrival email${r.sent !== 1 ? "s" : ""}`); load(); }
-    catch (e) { toast.error(e.message || "Error"); }
-    finally { setBusy(""); }
-  }
-  async function sendReviews() {
-    setBusy("rev");
-    try { const r = await a.sendReviews(slug); toast.success(`Sent ${r.sent} review request${r.sent !== 1 ? "s" : ""}`); load(); }
-    catch (e) { toast.error(e.message || "Error"); }
-    finally { setBusy(""); }
-  }
-  async function testEmail() {
-    setBusy("test");
-    try { const r = await a.testEmail(slug); toast.success(`Test email sent to ${r.sent_to}`); }
-    catch (e) { toast.error(e.message || "SMTP error"); }
-    finally { setBusy(""); }
-  }
-
-  if (!data) return <div className="adm-loading">Loading…</div>;
-
-  const { smtp_configured, pre_arrival_pending, reviews_pending, stats } = data;
-  const totalSent = stats.pre_arrival_sent_30d + stats.reviews_sent_30d;
-
-  return (
-    <div className="notif-wrap">
-
-      {/* SMTP status banner */}
-      <div className={`notif-banner ${smtp_configured ? "notif-banner-ok" : "notif-banner-warn"}`}>
-        <div className="notif-banner-left">
-          <div className={`notif-dot ${smtp_configured ? "notif-dot-ok" : "notif-dot-warn"}`} />
-          <div>
-            <strong>{smtp_configured ? "Email notifications active" : "Email not configured"}</strong>
-            <p>{smtp_configured
-              ? "Booking confirmations, pre-arrival messages and review requests are sent automatically."
-              : "Add SMTP_HOST, SMTP_USER, SMTP_PASS and STAFF_EMAIL to your .env file to enable emails."
-            }</p>
-          </div>
-        </div>
-        {smtp_configured && (
-          <button className="adm-btn" onClick={testEmail} disabled={!!busy}>
-            {busy === "test" ? "Sending…" : "Send Test Email"}
-          </button>
-        )}
-      </div>
-
-      {/* Stats row */}
-      <div className="notif-stats">
-        {[
-          { n: pre_arrival_pending.length, l: "Pre-arrival pending",  warn: pre_arrival_pending.length > 0 },
-          { n: reviews_pending.length,     l: "Review requests pending", warn: reviews_pending.length > 0 },
-          { n: totalSent,                  l: "Emails sent (30 days)", warn: false },
-          { n: stats.pre_arrival_sent_30d, l: "Pre-arrival sent",       warn: false },
-          { n: stats.reviews_sent_30d,     l: "Review requests sent",   warn: false },
-        ].map(s => (
-          <div className="notif-stat" key={s.l}>
-            <strong style={s.warn && s.n > 0 ? { color: "#d97706" } : {}}>{s.n}</strong>
-            <span>{s.l}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* How it works */}
-      <div className="adm-section-head" style={{ marginBottom: 0 }}>
-        <div>
-          <h2 className="adm-section-title">Email flows</h2>
-          <p className="adm-section-sub">Every trigger below fires automatically. The queues below let you send manually or catch any misses.</p>
-        </div>
-      </div>
-      <div className="notif-flows">
-        {EMAIL_FLOWS.map(f => (
-          <div className="notif-flow-item" key={f.label}>
-            <div className="notif-flow-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={f.icon} />
-              </svg>
-            </div>
-            <div className="notif-flow-info">
-              <strong>{f.label}</strong>
-              <p>{f.desc}</p>
-            </div>
-            <span className="notif-auto-badge">Auto</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Pre-arrival queue */}
-      <div className="notif-section">
-        <div className="notif-section-head">
-          <div>
-            <h3>Pre-arrival queue</h3>
-            <p>Confirmed guests checking in within 48 hours who haven't been contacted yet.</p>
-          </div>
-          {pre_arrival_pending.length > 0 && smtp_configured && (
-            <button className="adm-btn adm-btn-primary" onClick={sendPreArrival} disabled={!!busy}>
-              {busy === "pre" ? "Sending…" : `Send All (${pre_arrival_pending.length})`}
-            </button>
-          )}
-        </div>
-        {pre_arrival_pending.length === 0 ? (
-          <div className="adm-empty">All clear — no pending pre-arrival emails.</div>
-        ) : (
-          <div className="notif-queue">
-            {pre_arrival_pending.map(b => (
-              <div className="notif-queue-row" key={b.reference}>
-                <span className="notif-q-ref">{b.reference}</span>
-                <div className="notif-q-guest">
-                  <strong>{b.guest_name}</strong>
-                  <span>{b.email}</span>
-                </div>
-                <span className="notif-q-date">Check-in {fmtDate(b.check_in)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Review requests queue */}
-      <div className="notif-section">
-        <div className="notif-section-head">
-          <div>
-            <h3>Review requests queue</h3>
-            <p>Guests who checked out in the last 30 days and haven't received a review request.</p>
-          </div>
-          {reviews_pending.length > 0 && smtp_configured && (
-            <button className="adm-btn adm-btn-primary" onClick={sendReviews} disabled={!!busy}>
-              {busy === "rev" ? "Sending…" : `Send All (${reviews_pending.length})`}
-            </button>
-          )}
-        </div>
-        {reviews_pending.length === 0 ? (
-          <div className="adm-empty">All clear — no pending review requests.</div>
-        ) : (
-          <div className="notif-queue">
-            {reviews_pending.map(b => (
-              <div className="notif-queue-row" key={b.reference}>
-                <span className="notif-q-ref">{b.reference}</span>
-                <div className="notif-q-guest">
-                  <strong>{b.guest_name}</strong>
-                  <span>{b.email}</span>
-                </div>
-                <span className="notif-q-date">Checked out {fmtDate(b.check_out)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-    </div>
-  );
-}
-
-
 // ── Analytics tab ─────────────────────────────────────────────────────────────
 function OccupancyTrend({ months }) {
   const [hover, setHover] = useState(null);
   const max = Math.max(...months.map(m => m.occupancy_pct), 1);
   return (
     <figure className="rev-chart">
-      <figcaption>
-        <strong>Occupancy — last 6 months</strong>
-        <span>avg room nights per month</span>
-      </figcaption>
-      <div className="rev-plot" onMouseLeave={() => setHover(null)}>
+      <div className="rev-plot rev-plot-6" onMouseLeave={() => setHover(null)}>
         {months.map((m, i) => {
           const pct = (m.occupancy_pct / 100) * 100;
           return (
@@ -2675,27 +2494,22 @@ function OccupancyTrend({ months }) {
   );
 }
 
-function HBarChart({ title, subtitle, rows, valueKey, labelKey, pctKey, formatVal }) {
+function HBarChart({ rows, valueKey, labelKey, pctKey, formatVal }) {
   const maxPct = Math.max(...rows.map(r => r[pctKey] || 0), 1);
   return (
-    <figure className="anl-hbar-chart">
-      <figcaption>
-        <strong>{title}</strong>
-        {subtitle && <span>{subtitle}</span>}
-      </figcaption>
-      <div className="anl-hbar-list">
-        {rows.map((r, i) => (
-          <div key={i} className="anl-hbar-row">
-            <span className="anl-hbar-label">{r[labelKey]}</span>
-            <div className="anl-hbar-track">
-              <div className="anl-hbar-fill" style={{ width: `${Math.max((r[pctKey] || 0) / maxPct * 100, r[pctKey] > 0 ? 2 : 0)}%` }}/>
-            </div>
-            <span className="anl-hbar-val">{formatVal ? formatVal(r[valueKey], r) : r[valueKey]}</span>
+    <div className="anl-hbar-list">
+      {rows.map((r, i) => (
+        <div key={i} className="anl-hbar-row">
+          <span className="anl-hbar-rank">{i + 1}</span>
+          <span className="anl-hbar-label">{r[labelKey]}</span>
+          <div className="anl-hbar-track">
+            <div className="anl-hbar-fill" style={{ width: `${Math.max((r[pctKey] || 0) / maxPct * 100, r[pctKey] > 0 ? 2 : 0)}%` }}/>
           </div>
-        ))}
-        {rows.length === 0 && <p className="anl-empty">No data yet.</p>}
-      </div>
-    </figure>
+          <span className="anl-hbar-val">{formatVal ? formatVal(r[valueKey], r) : r[valueKey]}</span>
+        </div>
+      ))}
+      {rows.length === 0 && <p className="anl-empty">No data yet.</p>}
+    </div>
   );
 }
 
@@ -2708,51 +2522,74 @@ function Analytics({ a, slug }) {
 
   if (!data) return <div className="adm-loading">Loading analytics…</div>;
 
-  const s        = data.summary  || {};
-  const currency = data.currency || "USD";
+  const s          = data.summary  || {};
+  const currency   = data.currency || "USD";
+  const cancelBad  = (s.cancellation_rate ?? 0) > 20;
 
   return (
     <div className="anl-wrap">
 
-      {/* ── KPI strip ── */}
-      <div className="rev-kpis">
-        <div className="rev-kpi">
-          <div className="rev-kpi-label">Total Revenue</div>
-          <div className="rev-kpi-value">{money(s.total_revenue ?? 0, currency)}</div>
-          <div className="rev-kpi-sub">all confirmed bookings</div>
+      {/* ── Hero banner ── */}
+      <div className="anl-hero">
+        <div className="anl-hero-left">
+          <div className="anl-hero-eyebrow">Total Revenue</div>
+          <div className="anl-hero-rev">{money(s.total_revenue ?? 0, currency)}</div>
+          <div className="anl-hero-sub">All confirmed bookings · all time</div>
         </div>
-        <div className="rev-kpi">
-          <div className="rev-kpi-label">Confirmed Bookings</div>
-          <div className="rev-kpi-value">{s.total_bookings ?? 0}</div>
-          <div className="rev-kpi-sub">all time</div>
-        </div>
-        <div className="rev-kpi">
-          <div className="rev-kpi-label">Avg Booking Value</div>
-          <div className="rev-kpi-value">{money(s.avg_booking_value ?? 0, currency)}</div>
-          <div className="rev-kpi-sub">per confirmed booking</div>
-        </div>
-        <div className="rev-kpi">
-          <div className="rev-kpi-label">Avg Stay</div>
-          <div className="rev-kpi-value">{s.avg_nights ?? 0} <small>nights</small></div>
-          <div className="rev-kpi-sub">per booking</div>
-        </div>
-        <div className="rev-kpi">
-          <div className="rev-kpi-label">Avg Lead Time</div>
-          <div className="rev-kpi-value">{s.avg_lead_days ?? 0} <small>days</small></div>
-          <div className="rev-kpi-sub">advance booking window</div>
-        </div>
-        <div className="rev-kpi" style={{ '--urgent-color': (s.cancellation_rate ?? 0) > 20 ? '#ef4444' : undefined }}>
-          <div className="rev-kpi-label">Cancellation Rate</div>
-          <div className="rev-kpi-value" style={{ color: (s.cancellation_rate ?? 0) > 20 ? '#ef4444' : undefined }}>
-            {s.cancellation_rate ?? 0}%
+        <div className="anl-hero-divider" />
+        <div className="anl-hero-right">
+          <div className="anl-hero-mini">
+            <span className="anl-hero-mini-val">{s.total_bookings ?? 0}</span>
+            <span className="anl-hero-mini-lbl">Confirmed Bookings</span>
           </div>
-          <div className="rev-kpi-sub">of all bookings</div>
+          <div className="anl-hero-mini">
+            <span className="anl-hero-mini-val">{money(s.avg_booking_value ?? 0, currency)}</span>
+            <span className="anl-hero-mini-lbl">Avg Booking Value</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Secondary KPIs ── */}
+      <div className="anl-kpi-row">
+        <div className="anl-kpi-card">
+          <div className="anl-kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </div>
+          <div className="anl-kpi-val">{s.avg_lead_days ?? 0} <small>days</small></div>
+          <div className="anl-kpi-lbl">Avg Lead Time</div>
+          <div className="anl-kpi-sub">advance booking window</div>
+        </div>
+        <div className="anl-kpi-card">
+          <div className="anl-kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+          </div>
+          <div className="anl-kpi-val">{s.avg_nights ?? 0} <small>nights</small></div>
+          <div className="anl-kpi-lbl">Avg Stay Length</div>
+          <div className="anl-kpi-sub">per confirmed booking</div>
+        </div>
+        <div className={`anl-kpi-card${cancelBad ? " anl-kpi-card--warn" : ""}`}>
+          <div className={`anl-kpi-icon${cancelBad ? " anl-kpi-icon--warn" : ""}`}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+          </div>
+          <div className="anl-kpi-val" style={cancelBad ? { color: "#EF4444" } : {}}>{s.cancellation_rate ?? 0}%</div>
+          <div className="anl-kpi-lbl">Cancellation Rate</div>
+          <div className="anl-kpi-sub">of all bookings</div>
         </div>
       </div>
 
       {/* ── 12-month revenue ── */}
       {data.revenue_12m?.length > 0 && (
-        <div className="anl-section">
+        <div className="anl-chart-wrap">
+          <div className="anl-chart-hd">
+            <div className="anl-eyebrow">12-Month View</div>
+            <div className="anl-chart-title">Revenue Trend</div>
+          </div>
           <RevenueTrend months={data.revenue_12m} currency={currency} />
         </div>
       )}
@@ -2760,15 +2597,21 @@ function Analytics({ a, slug }) {
       {/* ── 2-col: occupancy + sources ── */}
       <div className="anl-row-2">
         {data.occupancy_6m?.length > 0 && (
-          <div className="anl-section">
+          <div className="anl-chart-wrap">
+            <div className="anl-chart-hd">
+              <div className="anl-eyebrow">6-Month View</div>
+              <div className="anl-chart-title">Occupancy Rate</div>
+            </div>
             <OccupancyTrend months={data.occupancy_6m} />
           </div>
         )}
         {data.by_source?.length > 0 && (
-          <div className="anl-section">
+          <div className="anl-chart-wrap">
+            <div className="anl-chart-hd">
+              <div className="anl-eyebrow">Where guests come from</div>
+              <div className="anl-chart-title">Booking Sources</div>
+            </div>
             <HBarChart
-              title="Booking Sources"
-              subtitle="confirmed bookings"
               rows={data.by_source}
               labelKey="label"
               valueKey="count"
@@ -2779,13 +2622,15 @@ function Analytics({ a, slug }) {
         )}
       </div>
 
-      {/* ── 2-col: room performance + lead time ── */}
+      {/* ── 2-col: room performance + lead time distribution ── */}
       <div className="anl-row-2">
         {data.by_room?.length > 0 && (
-          <div className="anl-section">
+          <div className="anl-chart-wrap">
+            <div className="anl-chart-hd">
+              <div className="anl-eyebrow">By revenue</div>
+              <div className="anl-chart-title">Room Performance</div>
+            </div>
             <HBarChart
-              title="Room Type Performance"
-              subtitle="by revenue"
               rows={data.by_room}
               labelKey="name"
               valueKey="revenue"
@@ -2795,10 +2640,12 @@ function Analytics({ a, slug }) {
           </div>
         )}
         {data.lead_time && (
-          <div className="anl-section">
+          <div className="anl-chart-wrap">
+            <div className="anl-chart-hd">
+              <div className="anl-eyebrow">Advance booking window</div>
+              <div className="anl-chart-title">Lead Time Distribution</div>
+            </div>
             <HBarChart
-              title="Booking Lead Time"
-              subtitle="how far in advance guests book"
               rows={data.lead_time}
               labelKey="label"
               valueKey="count"
@@ -2811,10 +2658,11 @@ function Analytics({ a, slug }) {
 
       {/* ── Room detail table ── */}
       {data.by_room?.length > 0 && (
-        <div className="anl-section">
-          <figure className="anl-hbar-chart">
-            <figcaption><strong>Room Type Detail</strong></figcaption>
-          </figure>
+        <div className="anl-chart-wrap">
+          <div className="anl-chart-hd">
+            <div className="anl-eyebrow">Detailed breakdown</div>
+            <div className="anl-chart-title">Room Type Detail</div>
+          </div>
           <div className="table-wrap">
             <table className="data">
               <thead>
@@ -2823,14 +2671,14 @@ function Analytics({ a, slug }) {
                   <th className="num">Bookings</th>
                   <th className="num">Room Nights</th>
                   <th className="num">Revenue</th>
-                  <th className="num">Avg per Booking</th>
+                  <th className="num">Avg / Booking</th>
                 </tr>
               </thead>
               <tbody>
                 {data.by_room.map(r => (
                   <tr key={r.code}>
                     <td>
-                      <span style={{ fontFamily: "monospace", fontSize: "0.8em", opacity: 0.6, marginRight: 6 }}>{r.code}</span>
+                      <span style={{ fontFamily: "monospace", fontSize: "0.78em", opacity: 0.5, marginRight: 6 }}>{r.code}</span>
                       {r.name}
                     </td>
                     <td className="num">{r.bookings}</td>
@@ -3242,16 +3090,13 @@ const NAV_GROUPS = [
   { label: "Operations", items: [
     ["overview",      "Today",         "M3 22V10l9-7 9 7v12M9 22v-7h6v7"],
     ["bookings",      "Bookings",      "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"],
-["conversations", "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+    ["conversations", "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+    ["analytics",     "Analytics",     "M18 20V10M12 20V4M6 20v-6"],
   ]},
   { label: "Content", items: [
     ["rooms",         "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
     ["blocked",       "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
     ["kb",            "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
-  ]},
-  { label: "Settings", items: [
-    ["notifications", "Notifications", "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"],
-    ["analytics",     "Analytics",     "M18 20V10M12 20V4M6 20v-6"],
   ]},
 ];
 
@@ -3415,7 +3260,6 @@ setLastRefresh(Date.now());
           {slug && tab === "kb"            && <KnowledgeBase    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "rooms"         && <Rooms            a={a} slug={slug} toast={toast} currency={currency}/>}
           {slug && tab === "blocked"       && <BlockedDates     a={a} slug={slug} toast={toast}/>}
-          {slug && tab === "notifications" && <Notifications    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "analytics"     && <Analytics        a={a} slug={slug}/>}
         </main>
       </div>

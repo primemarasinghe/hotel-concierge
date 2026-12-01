@@ -703,8 +703,6 @@ class CreatePropertyBody(BaseModel):
     check_out_time: str = "11:00"
     assistant_name: str = "Chatbot"
     tone: str = "warm, concise and professional"
-    tax_pct: float = 0
-    service_charge_pct: float = 0
     free_cancellation_days: int = 7
     contact: dict = {}
     admin_email: str
@@ -747,8 +745,6 @@ def super_create_property(body: CreatePropertyBody, db: Session = Depends(get_db
         check_out_time=body.check_out_time,
         assistant_name=body.assistant_name.strip() or "Chatbot",
         tone=body.tone.strip(),
-        tax_pct=body.tax_pct,
-        service_charge_pct=body.service_charge_pct,
         free_cancellation_days=body.free_cancellation_days,
         contact=body.contact,
         meal_plans={"RO": 0},
@@ -1654,7 +1650,7 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
         })
 
     # ── Bookings by source (SQL GROUP BY) ─────────────────────────────────────
-    SOURCE_LABELS = {"chat": "AI Concierge", "direct": "Direct", "walk-in": "Walk-in", "phone": "Phone", "ota": "OTA"}
+    SOURCE_LABELS = {"chat": "AI Concierge", "system": "SLT SYSTEM", "direct": "Direct", "walk-in": "Walk-in", "phone": "Phone", "ota": "OTA"}
     src_rows = db.execute(text("""
         SELECT COALESCE(source, 'chat') AS source,
                COUNT(*)                AS count,
@@ -2020,8 +2016,6 @@ class PropertySettingsBody(BaseModel):
     check_in_time: str = Field("14:00", pattern=r"^\d{2}:\d{2}$")
     check_out_time: str = Field("11:00", pattern=r"^\d{2}:\d{2}$")
     timezone: str = Field("Asia/Colombo", min_length=1, max_length=64)
-    tax_pct: float = Field(0, ge=0, le=100)
-    service_charge_pct: float = Field(0, ge=0, le=100)
     weekend_uplift_pct: float = Field(0, ge=0, le=100)
     weekend_days: list[int] = Field(default_factory=lambda: [4, 5])
     meal_plans: dict = Field(default_factory=lambda: {"RO": 0})
@@ -2035,8 +2029,6 @@ def _property_settings_out(prop: Property) -> dict:
         "check_in_time": prop.check_in_time,
         "check_out_time": prop.check_out_time,
         "timezone": prop.timezone,
-        "tax_pct": prop.tax_pct,
-        "service_charge_pct": prop.service_charge_pct,
         "weekend_uplift_pct": prop.weekend_uplift_pct,
         "weekend_days": prop.weekend_days or [4, 5],
         "meal_plans": prop.meal_plans or {"RO": 0},
@@ -2070,8 +2062,6 @@ def admin_update_property_settings(body: PropertySettingsBody,
     prop.check_in_time = body.check_in_time
     prop.check_out_time = body.check_out_time
     prop.timezone = body.timezone.strip()
-    prop.tax_pct = body.tax_pct
-    prop.service_charge_pct = body.service_charge_pct
     prop.weekend_uplift_pct = body.weekend_uplift_pct
     prop.weekend_days = sorted(set(body.weekend_days))
     prop.meal_plans = {k.strip().upper(): float(v) for k, v in body.meal_plans.items() if k.strip()}
