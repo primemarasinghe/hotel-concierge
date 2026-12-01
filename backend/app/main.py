@@ -989,8 +989,9 @@ def admin_conversations(prop: Property = Depends(get_property), db: Session = De
     for c in convs:
         last = c.messages[-1] if c.messages else None
         out.append({"id": c.id, "handoff_requested": c.handoff_requested, "handoff_reason": c.handoff_reason,
-                    "booking_reference": c.booking_reference,
-                    "messages": len(c.messages), "last_at": c.last_at.isoformat(),
+                    "booking_reference": c.booking_reference, "guest_email": c.guest_email,
+                    "messages": len(c.messages), "started_at": c.started_at.isoformat(),
+                    "last_at": c.last_at.isoformat(),
                     "preview": (last.content.replace("**", "")[:120] if last else "")})
     return out
 
@@ -1001,7 +1002,8 @@ def admin_conversation(conv_id: str, prop: Property = Depends(get_property), db:
     if not c or c.property_id != prop.id:
         raise HTTPException(404, "Conversation not found")
     return {"id": c.id, "handoff_requested": c.handoff_requested, "handoff_reason": c.handoff_reason,
-            "booking_reference": c.booking_reference,
+            "booking_reference": c.booking_reference, "guest_email": c.guest_email,
+            "started_at": c.started_at.isoformat(), "last_at": c.last_at.isoformat(),
             "messages": [{"role": m.role, "content": m.content, "tools_used": m.tools_used, "events": m.events or [],
                           "at": m.created_at.isoformat()} for m in c.messages]}
 

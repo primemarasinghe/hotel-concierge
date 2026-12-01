@@ -74,8 +74,7 @@ const ICONS = {
   departures: "M19 12H5M12 5l-7 7 7 7",
   inhouse:    "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
   pending:    "M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM12 6v6l4 2",
-  transfers:  "M1 3h15v13H1zM16 8l4 4-4 4M5.5 16a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12.5 16a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
-  handoffs:   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 13.09a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.26 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z",
+handoffs:   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 13.09a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.26 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z",
 };
 function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blue" }) {
   const clickable = !!onClick;
@@ -299,7 +298,7 @@ function Overview({ a, slug, goTo }) {
   const dateLabel = fmtDate(s.today, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const totalUnits = s.occupancy?.[0]?.total ?? 0;
   const occPct = totalUnits ? Math.round((s.in_house / totalUnits) * 100) : 0;
-  const urgentCount = (s.pending ?? 0) + (s.open_handoffs ?? 0) + (s.open_service_requests ?? 0);
+  const urgentCount = (s.pending ?? 0) + (s.open_handoffs ?? 0);
 
   return (
     <div className="overview-wrap">
@@ -350,7 +349,7 @@ function Overview({ a, slug, goTo }) {
       </section>
 
       {/* ── Needs Attention ── */}
-      {(s.pending > 0 || s.transfers_48h > 0 || s.open_handoffs > 0 || s.open_service_requests > 0) && (
+      {(s.pending > 0 || s.open_handoffs > 0) && (
         <section className="overview-section">
           <h3 className="overview-section-label overview-section-label--alert">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -360,9 +359,7 @@ function Overview({ a, slug, goTo }) {
           </h3>
           <div className="ov-action-grid">
             {s.pending > 0 && <StatCard color="amber" iconKey="pending"    value={s.pending}               label="Pending confirmations"  action="Confirm now" onClick={() => goTo("bookings")}       urgent />}
-            {s.transfers_48h > 0 && <StatCard color="sky" iconKey="transfers" value={s.transfers_48h}      label="Transfers in 48 h"       action="Review"      onClick={() => goTo("transfers")} />}
-            {s.open_handoffs > 0 && <StatCard color="rose" iconKey="handoffs" value={s.open_handoffs}      label="Guests needing staff"    action="View"        onClick={() => goTo("conversations")} urgent />}
-            {s.open_service_requests > 0 && <StatCard color="orange" iconKey="handoffs" value={s.open_service_requests} label="Open service requests" action="View" onClick={() => goTo("requests")} urgent />}
+{s.open_handoffs > 0 && <StatCard color="rose" iconKey="handoffs" value={s.open_handoffs}      label="Guests needing staff"    action="View"        onClick={() => goTo("conversations")} urgent />}
           </div>
         </section>
       )}
@@ -835,279 +832,48 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
   );
 }
 
-// ── Transfers tab ─────────────────────────────────────────────────────────────
-function Transfers({ a, slug, currency, toast, onRefresh }) {
-  const [rows, setRows] = useState(null);
-  const load = useCallback(() => {
-    setRows(null);
-    a.transfers(slug).then(setRows).catch(() => setRows([]));
-  }, [a, slug]);
-  useEffect(() => { load(); }, [load]);
-
-  async function setStatus(ref, status) {
-    try {
-      await a.setTransfer(slug, ref, status);
-      toast.success(status === "confirmed" ? `Transfer ${ref} confirmed` : `Transfer ${ref} cancelled`);
-      load();
-      onRefresh?.();
-    } catch (e) {
-      toast.error(`Failed: ${e.message}`);
-    }
-  }
-
-  const pending = (rows || []).filter(t => t.status === "requested");
-
-  if (!rows) return <div className="adm-loading">Loading transfers…</div>;
-  if (!rows.length) return (
-    <p className="empty">No transfer requests yet. Guests can arrange airport transfers via the concierge chat.</p>
-  );
-  return (
-    <>
-      {pending.length > 0 && (
-        <div className="bac-section bac-section-sm">
-          <h3 className="bac-section-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM12 8v4M12 16h.01"/>
-            </svg>
-            {pending.length} transfer{pending.length !== 1 ? "s" : ""} awaiting confirmation
-          </h3>
-        </div>
-      )}
-      <div className="table-wrap">
-        <table className="data">
-          <thead>
-            <tr>
-              <th>Reference</th><th>Pickup</th><th>Route</th>
-              <th>Guest</th><th>Party</th><th className="num">Price</th><th>Status</th><th/>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(t => (
-              <tr key={t.reference} className={t.status === "requested" ? "row-pending" : ""}>
-                <td className="ref">{t.reference}</td>
-                <td>
-                  {fmtDate(t.pickup_at, { weekday: "short", day: "numeric", month: "short" })}
-                  <small>{t.pickup_at.slice(11, 16)}{t.flight_number ? ` · ✈ ${t.flight_number}` : ""}</small>
-                </td>
-                <td>
-                  {t.route}
-                  <small>{t.vehicle}</small>
-                </td>
-                <td>
-                  {t.guest_name}
-                  <small>{t.phone}</small>
-                </td>
-                <td>{t.passengers} pax, {t.bags} bags</td>
-                <td className="num">{money(t.price, currency)}</td>
-                <td><Status value={t.status}/></td>
-                <td className="actions">
-                  {t.status === "requested" && (
-                    <button className="adm-icon-btn adm-icon-btn-confirm" onClick={() => setStatus(t.reference, "confirmed")} title="Confirm transfer" aria-label="Confirm transfer">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-                    </button>
-                  )}
-                  {t.status !== "cancelled" && (
-                    <button className="adm-icon-btn adm-icon-btn-cancel" onClick={() => setStatus(t.reference, "cancelled")} title="Cancel transfer" aria-label="Cancel transfer">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
-// ── Transfer Routes tab ───────────────────────────────────────────────────────
-const TRO_EMPTY = { route: "", direction: "arrival", vehicle: "", max_pax: 4, max_bags: 4, price: 0, duration_min: 60 };
-
-const TRO_DIR_LABEL = { arrival: "Arrival", departure: "Departure" };
-const TRO_DIR_COLOR = { arrival: "#1565c0", departure: "#c66b00" };
-
-const TRO_VEHICLES = ["Sedan", "Van", "Minibus", "Bus", "Luxury Sedan", "SUV", "Tuk Tuk"];
-
-function TransferRoutes({ a, slug, currency, toast }) {
-  const [list,    setList]    = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding,  setAdding]  = useState(false);
-  const [editId,  setEditId]  = useState(null);
-  const [form,    setForm]    = useState(TRO_EMPTY);
-  const [busy,    setBusy]    = useState(false);
-
-  const load = () => {
-    setLoading(true);
-    a.transferOptions(slug)
-      .then(d => { setList(d); setLoading(false); })
-      .catch(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, [slug]);
-
-  function startAdd()  { setAdding(true); setEditId(null); setForm(TRO_EMPTY); }
-  function startEdit(o){ setEditId(o.id); setAdding(false); setForm({ route: o.route, direction: o.direction, vehicle: o.vehicle, max_pax: o.max_pax, max_bags: o.max_bags, price: o.price, duration_min: o.duration_min }); }
-  function cancelForm(){ setAdding(false); setEditId(null); setForm(TRO_EMPTY); }
-
-  async function save() {
-    if (!form.route.trim() || !form.vehicle.trim()) return;
-    setBusy(true);
-    try {
-      const body = {
-        ...form,
-        price:        parseFloat(form.price)        || 0,
-        max_pax:      parseInt(form.max_pax)         || 1,
-        max_bags:     parseInt(form.max_bags)         || 0,
-        duration_min: parseInt(form.duration_min)     || 60,
-      };
-      if (editId) {
-        await a.updateTransferOption(slug, editId, body);
-        toast.success("Route updated");
-      } else {
-        await a.createTransferOption(slug, body);
-        toast.success("Route added");
-      }
-      cancelForm();
-      load();
-    } catch (err) {
-      toast.error(err.message || "Save failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function del(id) {
-    if (!confirm("Delete this transfer route?")) return;
-    try {
-      await a.deleteTransferOption(slug, id);
-      toast.success("Route deleted");
-      load();
-    } catch (err) { toast.error(err.message || "Error"); }
-  }
-
-  function RouteForm({ isEdit = false }) {
-    return (
-      <div className="sn-form">
-        <div className="tro-form-grid">
-          <div className="adm-field tro-field-full">
-            <label className="adm-label">Route Description</label>
-            <input className="adm-input" placeholder="e.g. BIA Airport (CMB) → Property"
-              value={form.route} onChange={e => setForm(f => ({ ...f, route: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Direction</label>
-            <select className="adm-input" value={form.direction}
-              onChange={e => setForm(f => ({ ...f, direction: e.target.value }))}>
-              <option value="arrival">Arrival (Airport → Hotel)</option>
-              <option value="departure">Departure (Hotel → Airport)</option>
-            </select>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Vehicle Type</label>
-            <input className="adm-input" list="tro-vehicles" placeholder="e.g. Sedan, Van, Minibus…"
-              value={form.vehicle} onChange={e => setForm(f => ({ ...f, vehicle: e.target.value }))} />
-            <datalist id="tro-vehicles">
-              {TRO_VEHICLES.map(v => <option key={v} value={v}/>)}
-            </datalist>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Price ({currency})</label>
-            <input className="adm-input" type="number" min="0" step="0.01"
-              value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Max Passengers</label>
-            <input className="adm-input" type="number" min="1" max="100"
-              value={form.max_pax} onChange={e => setForm(f => ({ ...f, max_pax: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Max Bags</label>
-            <input className="adm-input" type="number" min="0" max="100"
-              value={form.max_bags} onChange={e => setForm(f => ({ ...f, max_bags: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Duration (minutes)</label>
-            <input className="adm-input" type="number" min="1" max="1440"
-              value={form.duration_min} onChange={e => setForm(f => ({ ...f, duration_min: e.target.value }))} />
-          </div>
-        </div>
-        <div className="sn-form-actions">
-          <button className="adm-btn adm-btn-primary" onClick={save}
-            disabled={busy || !form.route.trim() || !form.vehicle.trim()}>
-            {busy ? "Saving…" : isEdit ? "Update Route" : "Add Route"}
-          </button>
-          <button className="adm-btn" onClick={cancelForm}>Cancel</button>
-        </div>
-      </div>
-    );
-  }
-
-  const formOpen = adding || editId !== null;
-
-  return (
-    <div className="sn-wrap">
-      <div className="adm-section-head">
-        <div>
-          <h2 className="adm-section-title">Transfer Routes</h2>
-          <p className="adm-section-sub">Airport transfer options offered to guests during chat booking. These routes are shown by the AI concierge.</p>
-        </div>
-        {!formOpen && (
-          <button className="adm-btn adm-btn-primary" onClick={startAdd}>+ Add Route</button>
-        )}
-      </div>
-
-      {adding && <RouteForm />}
-
-      {loading ? (
-        <div className="adm-loading">Loading…</div>
-      ) : list.length === 0 && !adding ? (
-        <div className="adm-empty">
-          No transfer routes yet. Add routes to let guests book airport transfers via the concierge.
-        </div>
-      ) : (
-        <div className="sn-list">
-          {list.map(o => {
-            const dirColor = TRO_DIR_COLOR[o.direction] || "#555";
-            return (
-              <div key={o.id} className="sn-card">
-                {editId === o.id ? (
-                  <RouteForm isEdit />
-                ) : (
-                  <div className="sn-card-inner">
-                    <div className="sn-card-left">
-                      <div className="tro-dir-badge" style={{ background: `${dirColor}18`, color: dirColor }}>
-                        {TRO_DIR_LABEL[o.direction] || o.direction}
-                      </div>
-                      <div className="sn-card-info">
-                        <p className="sn-name">{o.route}</p>
-                        <p className="sn-dates tro-meta">
-                          {o.vehicle} · {o.max_pax} pax · {o.max_bags} bags · {o.duration_min} min
-                        </p>
-                      </div>
-                    </div>
-                    <div className="sn-card-right">
-                      <span className="sn-meta-pill tro-price">
-                        {money(o.price, currency)}
-                      </span>
-                      <button className="adm-btn-sm" onClick={() => startEdit(o)}>Edit</button>
-                      <button className="adm-btn-sm adm-btn-danger" onClick={() => del(o.id)}>Delete</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── Conversations tab ─────────────────────────────────────────────────────────
+function cvTimeAgo(iso) {
+  const s = Math.floor((Date.now() - new Date(iso)) / 1000);
+  if (s < 60)    return "just now";
+  if (s < 3600)  return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d ago`;
+  return fmtDate(iso, { day: "numeric", month: "short" });
+}
+function cvDuration(startIso, endIso) {
+  const s = Math.floor((new Date(endIso) - new Date(startIso)) / 1000);
+  if (s < 60)    return `${s}s`;
+  if (s < 3600)  return `${Math.floor(s / 60)}m`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+function cvInitial(email) {
+  if (!email) return "?";
+  return email[0].toUpperCase();
+}
+function cvAvatarColor(email) {
+  if (!email) return "#94A3B8";
+  const h = [...email].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const palettes = ["#0F766E","#1D4ED8","#7C3AED","#B45309","#BE185D","#047857","#C2410C"];
+  return palettes[h % palettes.length];
+}
+
+const CV_TOOL_LABEL = {
+  check_availability: "Checked availability",
+  get_quote:          "Generated quote",
+  create_reservation: "Created booking",
+  cancel_reservation: "Cancelled booking",
+  get_reservation:    "Looked up booking",
+  list_room_types:    "Listed rooms",
+  get_property_info:  "Fetched property info",
+  request_handoff:    "Requested staff handoff",
+};
+
 function Conversations({ a, slug, onChange, onViewBooking }) {
-  const [list, setList] = useState(null);
-  const [sel, setSel] = useState(null);
+  const [list,   setList]   = useState(null);
+  const [sel,    setSel]    = useState(null);
   const [detail, setDetail] = useState(null);
+
   const load = useCallback(() => a.conversations(slug).then(setList), [a, slug]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -1115,216 +881,182 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
     if (sel) a.conversation(slug, sel).then(setDetail);
   }, [a, slug, sel]);
 
-  if (!list) return <div className="adm-loading">Loading conversations…</div>;
-  if (!list.length) return (
-    <p className="empty">No conversations yet. Open the demo site and start chatting with the concierge.</p>
-  );
-  return (
-    <div className="convs">
-      <ul className="conv-list">
-        {list.map(c => (
-          <li key={c.id}>
-            <button className={`conv-item ${sel === c.id ? "is-sel" : ""}`} onClick={() => setSel(c.id)}>
-              <span className="conv-meta">
-                {c.handoff_requested && <span className="status status-handoff">Needs staff</span>}
-                {c.booking_reference && <span className="conv-booking-ref">{c.booking_reference}</span>}
-                <span>{fmtDate(c.last_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-                <span>{c.messages} msgs</span>
-              </span>
-              <span className="conv-preview">{c.preview}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="transcript">
-        {!sel && <p className="empty">Select a conversation to view the full transcript.</p>}
-        {sel && !detail && <div className="adm-loading">Loading transcript…</div>}
-        {detail && (
-          <>
-            {detail.booking_reference && (
-              <div className="conv-booking-bar">
-                <span>Booking created in this conversation:</span>
-                <strong>{detail.booking_reference}</strong>
-                {onViewBooking && (
-                  <button className="adm-btn adm-btn-ghost-sm" onClick={() => onViewBooking(detail.booking_reference)}>
-                    View booking →
-                  </button>
-                )}
-              </div>
-            )}
-            {detail.handoff_requested && (
-              <div className="handoff-bar">
-                <div>
-                  <strong>Guest requested a staff member</strong>
-                  <p>{detail.handoff_reason}</p>
-                </div>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    a.resolve(slug, detail.id).then(() => {
-                      load();
-                      onChange();
-                      setDetail({ ...detail, handoff_requested: false });
-                    })
-                  }
-                >
-                  Mark resolved
-                </button>
-              </div>
-            )}
-            {detail.messages.map((m, i) => (
-              <div key={i} className={`t-msg t-${m.role}`}>
-                <span className="t-who">{m.role === "user" ? "Guest" : "Concierge AI"}</span>
-                {m.role === "assistant" ? <RichText text={m.content}/> : <p>{m.content}</p>}
-                {m.events?.map((e, j) => <EventCard key={j} event={e}/>)}
-                {m.tools_used?.length > 0 && <small className="t-tools">Tools: {m.tools_used.join(", ")}</small>}
-              </div>
-            ))}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
+  useEffect(() => {
+    if (!sel) return;
+    const handler = e => { if (e.key === "Escape") setSel(null); };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [sel]);
 
-// ── Service Requests tab ──────────────────────────────────────────────────────
-const SR_CATEGORY_LABEL = {
-  housekeeping: "Housekeeping", room_service: "Room Service", maintenance: "Maintenance",
-  late_checkout: "Late Checkout", early_checkin: "Early Check-in", concierge: "Concierge", other: "Other",
-};
-const SR_CATEGORY_COLOR = {
-  housekeeping: "#f59e0b", room_service: "#f97316", maintenance: "#ef4444",
-  late_checkout: "#3b82f6", early_checkin: "#3b82f6", concierge: "var(--accent)", other: "#6b7280",
-};
-const SR_STATUS_LABEL = { open: "Open", in_progress: "In progress", done: "Done" };
+  const bookings = (list || []).filter(c => !!c.booking_reference);
+  const today    = new Date().toDateString();
+  const todayCount = bookings.filter(c => new Date(c.last_at).toDateString() === today).length;
+  const weekAgo    = Date.now() - 7 * 86400000;
+  const weekCount  = bookings.filter(c => new Date(c.last_at) >= weekAgo).length;
 
-function ServiceRequests({ a, slug, toast, onRefresh }) {
-  const [rows, setRows] = useState(null);
-  const [filter, setFilter] = useState("open");
-  const [editing, setEditing] = useState(null); // { ref, assigned_to, staff_notes }
-
-  const load = useCallback(() => {
-    setRows(null);
-    a.serviceRequests(slug, filter || undefined).then(setRows).catch(() => setRows([]));
-  }, [a, slug, filter]);
-  useEffect(() => { load(); }, [load]);
-
-  async function setStatus(ref, status) {
-    try {
-      await a.setServiceRequest(slug, ref, { status });
-      toast.success(`Request ${ref} marked ${SR_STATUS_LABEL[status]}`);
-      load();
-      onRefresh?.();
-    } catch (e) { toast.error(e.message); }
-  }
-
-  async function saveNotes(ref, assigned_to, staff_notes) {
-    try {
-      await a.setServiceRequest(slug, ref, { assigned_to, staff_notes });
-      toast.success("Notes saved");
-      setEditing(null);
-      load();
-    } catch (e) { toast.error(e.message); }
-  }
-
-  function timeSinceISO(iso) {
-    const s = Math.floor((Date.now() - new Date(iso)) / 1000);
-    if (s < 60) return "just now";
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    return `${Math.floor(s / 86400)}d ago`;
-  }
+  if (!list) return <div className="adm-loading">Loading…</div>;
 
   return (
-    <>
-      <div className="adm-toolbar">
-        <div className="seg" role="tablist" aria-label="Filter requests">
-          {[["open","Open"],["in_progress","In progress"],["done","Done"],["","All"]].map(([v,l]) => (
-            <button key={l} role="tab" aria-selected={filter===v} onClick={() => setFilter(v)}>{l}</button>
-          ))}
+    <div className="cv-page">
+
+      {/* ── Stats strip ── */}
+      <div className="cv-stats">
+        <div className="cv-stat">
+          <div className="cv-stat-icon" style={{ background: "#EFF6FF", color: "#1D4ED8" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div><p className="cv-stat-value">{bookings.length}</p><p className="cv-stat-label">Total bookings via chat</p></div>
+        </div>
+        <div className="cv-stat">
+          <div className="cv-stat-icon" style={{ background: "#F0FDF4", color: "#15803D" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
+          </div>
+          <div><p className="cv-stat-value">{todayCount}</p><p className="cv-stat-label">Today</p></div>
+        </div>
+        <div className="cv-stat">
+          <div className="cv-stat-icon" style={{ background: "#FDF4FF", color: "#7E22CE" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          </div>
+          <div><p className="cv-stat-value">{weekCount}</p><p className="cv-stat-label">This week</p></div>
         </div>
       </div>
-      {!rows ? (
-        <div className="adm-loading">Loading service requests…</div>
-      ) : rows.length === 0 ? (
-        <p className="empty">No service requests{filter ? ` with status "${SR_STATUS_LABEL[filter] || filter}"` : ""}. Guests can make in-stay requests via the concierge chat.</p>
+
+      {/* ── Bookings list ── */}
+      {bookings.length === 0 ? (
+        <div className="cv-empty">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <p>No bookings made via chat yet.</p>
+          <small>When guests book through the AI concierge, those conversations will appear here.</small>
+        </div>
       ) : (
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr><th>Reference</th><th>Category</th><th>Guest</th><th>Request</th><th>Assigned to</th><th>Status</th><th>Time</th><th/></tr>
-            </thead>
-            <tbody>
-              {rows.map(r => (
-                <>
-                  <tr key={r.reference} className={r.status === "open" ? "row-pending" : ""}>
-                    <td className="ref">{r.reference}</td>
-                    <td>
-                      <span style={{
-                        display: "inline-block", padding: "2px 8px", borderRadius: 99,
-                        fontSize: "0.75rem", fontWeight: 600,
-                        background: `${SR_CATEGORY_COLOR[r.category]}22`,
-                        color: SR_CATEGORY_COLOR[r.category],
-                      }}>
-                        {SR_CATEGORY_LABEL[r.category] || r.category}
-                      </span>
-                    </td>
-                    <td>{r.guest_name || <span style={{color:"var(--muted)"}}>Unknown</span>}</td>
-                    <td style={{maxWidth: 220, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}} title={r.details}>{r.details}</td>
-                    <td style={{fontSize:"0.85rem"}}>
-                      {r.assigned_to || <span style={{color:"var(--muted)"}}>—</span>}
-                      {r.staff_notes && <small style={{display:"block",color:"var(--muted)",maxWidth:160,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={r.staff_notes}>{r.staff_notes}</small>}
-                    </td>
-                    <td><Status value={r.status === "done" ? "confirmed" : "pending"} />&nbsp;<small>{SR_STATUS_LABEL[r.status]}</small></td>
-                    <td style={{color:"var(--muted)",fontSize:"0.8rem"}}>{timeSinceISO(r.created_at)}</td>
-                    <td className="actions">
-                      <button className="adm-icon-btn" title="Edit assignment / notes"
-                        onClick={() => setEditing(editing?.ref === r.reference ? null : { ref: r.reference, assigned_to: r.assigned_to || "", staff_notes: r.staff_notes || "" })}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      {r.status === "open" && (
-                        <button className="adm-icon-btn adm-icon-btn-confirm" title="Mark in progress"
-                          onClick={() => setStatus(r.reference, "in_progress")}>
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                        </button>
-                      )}
-                      {r.status !== "done" && (
-                        <button className="adm-icon-btn adm-icon-btn-confirm" title="Mark done"
-                          onClick={() => setStatus(r.reference, "done")}>
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                  {editing?.ref === r.reference && (
-                    <tr className="sr-notes-row">
-                      <td colSpan={8}>
-                        <div className="sr-notes-panel">
-                          <div className="adm-field" style={{marginBottom:0, flex:1}}>
-                            <label>Assigned to</label>
-                            <input type="text" placeholder="Staff member name…" value={editing.assigned_to}
-                              onChange={e => setEditing(ed => ({ ...ed, assigned_to: e.target.value }))} />
-                          </div>
-                          <div className="adm-field" style={{marginBottom:0, flex:2}}>
-                            <label>Staff notes</label>
-                            <input type="text" placeholder="Internal notes visible only to staff…" value={editing.staff_notes}
-                              onChange={e => setEditing(ed => ({ ...ed, staff_notes: e.target.value }))} />
-                          </div>
-                          <div style={{display:"flex",gap:8,alignSelf:"flex-end"}}>
-                            <button className="adm-btn adm-btn-primary" onClick={() => saveNotes(r.reference, editing.assigned_to, editing.staff_notes)}>Save</button>
-                            <button className="adm-btn adm-btn-ghost-sm" onClick={() => setEditing(null)}>Cancel</button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </>
-              ))}
-            </tbody>
-          </table>
+        <div className="cv-list">
+          {bookings.map(c => {
+            const color = cvAvatarColor(c.guest_email);
+            return (
+              <div key={c.id} className="cv-row" onClick={() => setSel(c.id)} role="button" tabIndex={0}
+                onKeyDown={e => e.key === "Enter" && setSel(c.id)}>
+                <div className="cv-row-avatar" style={{ background: color }}>
+                  {cvInitial(c.guest_email)}
+                </div>
+                <div className="cv-row-main">
+                  <div className="cv-row-top">
+                    <span className="cv-row-guest">{c.guest_email || "Anonymous guest"}</span>
+                    <span className="cv-row-time">{cvTimeAgo(c.last_at)}</span>
+                  </div>
+                  <div className="cv-row-middle">
+                    <span className="cv-badge cv-badge-booking">
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                      {c.booking_reference}
+                    </span>
+                    <span className="cv-row-meta-pill">{c.messages} msgs</span>
+                    <span className="cv-row-meta-pill">{cvDuration(c.started_at, c.last_at)} chat</span>
+                  </div>
+                  <p className="cv-row-preview">{c.preview}</p>
+                </div>
+                <div className="cv-row-chevron" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
-    </>
+
+      {/* ── Transcript drawer ── */}
+      {sel && (
+        <>
+          <div className="cv-backdrop" onClick={() => setSel(null)} aria-hidden="true"/>
+          <div className="cv-drawer" role="dialog" aria-modal="true" aria-label="Chat transcript">
+            {!detail ? (
+              <div className="adm-loading" style={{ padding: "60px 0" }}>Loading…</div>
+            ) : (() => {
+              const color = cvAvatarColor(detail.guest_email);
+              const dur   = cvDuration(detail.started_at, detail.last_at);
+              return (
+                <>
+                  {/* Header */}
+                  <div className="cv-drawer-header">
+                    <div className="cv-header-avatar" style={{ background: color }}>
+                      {cvInitial(detail.guest_email)}
+                    </div>
+                    <div className="cv-header-info">
+                      <p className="cv-header-guest">{detail.guest_email || "Anonymous guest"}</p>
+                      <div className="cv-header-meta">
+                        <span>{fmtDate(detail.started_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                        <span>{dur} session</span>
+                        <span>{detail.messages.length} messages</span>
+                      </div>
+                    </div>
+                    <button className="cv-drawer-close" onClick={() => setSel(null)} aria-label="Close">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                  </div>
+
+                  {/* Booking bar */}
+                  {detail.booking_reference && (
+                    <div className="cv-booking-bar">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                      <span>Booking reference:</span>
+                      <strong className="cv-booking-ref">{detail.booking_reference}</strong>
+                      {onViewBooking && (
+                        <button className="adm-btn adm-btn-ghost-sm" onClick={() => { onViewBooking(detail.booking_reference); setSel(null); }}>
+                          Open booking →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Messages */}
+                  <div className="cv-thread">
+                    {detail.messages.map((m, i) => {
+                      const isGuest = m.role === "user";
+                      const prev = detail.messages[i - 1];
+                      const showDivider = i === 0 || !prev ||
+                        Math.abs(new Date(m.at) - new Date(prev.at)) > 300000;
+                      return (
+                        <div key={i} className={`cv-msg ${isGuest ? "cv-msg-guest" : "cv-msg-ai"}`}>
+                          {showDivider && (
+                            <div className="cv-msg-divider">
+                              {fmtDate(m.at, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}
+                            </div>
+                          )}
+                          <div className="cv-msg-row">
+                            {!isGuest && (
+                              <div className="cv-msg-ai-avatar" aria-hidden="true">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                              </div>
+                            )}
+                            <div className="cv-msg-bubble">
+                              {isGuest ? <p>{m.content}</p> : <RichText text={m.content}/>}
+                              {m.tools_used?.length > 0 && (
+                                <div className="cv-tools">
+                                  {m.tools_used.map((t, ti) => (
+                                    <span key={ti} className="cv-tool-chip">
+                                      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                                      {CV_TOOL_LABEL[t] || t}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {m.events?.map((e, j) => <EventCard key={j} event={e}/>)}
+                            </div>
+                            {isGuest && (
+                              <div className="cv-msg-guest-avatar" style={{ background: color }} aria-hidden="true">
+                                {cvInitial(detail.guest_email)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -2633,7 +2365,7 @@ function Customize({ a, slug, toast }) {
               <label htmlFor={`cust-sug-${i}`}>Suggestion {i + 1}</label>
               <input id={`cust-sug-${i}`} value={form.suggestions[i] || ""}
                 onChange={e => setSug(i, e.target.value)}
-                placeholder={["Check available rooms", "Book airport transfer", "Things to do nearby", "View my booking"][i]} />
+                placeholder={["Check available rooms", "Tell me about the pool", "Things to do nearby", "View my booking"][i]} />
             </div>
           ))}
         </div>
@@ -3147,203 +2879,6 @@ function Notifications({ a, slug, toast }) {
   );
 }
 
-// ── Seasonal Rates ───────────────────────────────────────────────────────────
-
-const MULT_PRESETS = [
-  { label: "0.7×", value: 0.7,  hint: "Low" },
-  { label: "0.8×", value: 0.8,  hint: "Shoulder" },
-  { label: "1.0×", value: 1.0,  hint: "Standard" },
-  { label: "1.2×", value: 1.2,  hint: "Peak" },
-  { label: "1.5×", value: 1.5,  hint: "High" },
-  { label: "2.0×", value: 2.0,  hint: "Premium" },
-];
-const SN_EMPTY = { name: "", start_date: "", end_date: "", multiplier: 1.0, min_nights: 1 };
-
-function multColor(m) {
-  if (m < 1) return "#059669";
-  if (m === 1) return "var(--muted)";
-  if (m < 1.4) return "#d97706";
-  return "#dc2626";
-}
-function multLabel(m) {
-  const n = parseFloat(m) || 1;
-  if (n < 1) return `-${Math.round((1 - n) * 100)}%`;
-  if (n === 1) return "Standard";
-  return `+${Math.round((n - 1) * 100)}%`;
-}
-
-function Seasons({ a, slug, toast }) {
-  const [list,    setList]    = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding,  setAdding]  = useState(false);
-  const [editId,  setEditId]  = useState(null);
-  const [form,    setForm]    = useState(SN_EMPTY);
-  const [busy,    setBusy]    = useState(false);
-
-  const load = () => {
-    setLoading(true);
-    a.seasons(slug)
-      .then(d => { setList(d); setLoading(false); })
-      .catch(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, [slug]);
-
-  function startAdd()  { setAdding(true); setEditId(null); setForm(SN_EMPTY); }
-  function startEdit(s){ setEditId(s.id); setAdding(false); setForm({ name: s.name, start_date: s.start_date, end_date: s.end_date, multiplier: s.multiplier, min_nights: s.min_nights }); }
-  function cancelForm(){ setAdding(false); setEditId(null); setForm(SN_EMPTY); }
-
-  async function save() {
-    if (!form.name.trim() || !form.start_date || !form.end_date) return;
-    setBusy(true);
-    try {
-      const body = { ...form, multiplier: parseFloat(form.multiplier) || 1, min_nights: parseInt(form.min_nights) || 1 };
-      if (editId) {
-        await a.updateSeason(slug, editId, body);
-        toast.success("Season updated");
-      } else {
-        await a.createSeason(slug, body);
-        toast.success("Season added");
-      }
-      cancelForm();
-      load();
-    } catch (err) {
-      toast.error(err.message || "Save failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function del(id) {
-    if (!confirm("Delete this season?")) return;
-    try {
-      await a.deleteSeason(slug, id);
-      toast.success("Season deleted");
-      load();
-    } catch (err) { toast.error(err.message || "Error"); }
-  }
-
-  function SeasonForm({ isEdit = false }) {
-    const mult = parseFloat(form.multiplier) || 1;
-    return (
-      <div className="sn-form">
-        <div className="sn-form-grid">
-          <div className="adm-field sn-field-full">
-            <label className="adm-label">Season Name</label>
-            <input className="adm-input" placeholder="e.g. Christmas & New Year, High Season, Shoulder…"
-              value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Start Date</label>
-            <input className="adm-input" type="date" value={form.start_date}
-              onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">End Date</label>
-            <input className="adm-input" type="date" value={form.end_date}
-              onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
-          </div>
-          <div className="adm-field sn-field-full">
-            <label className="adm-label">
-              Rate Multiplier
-              <span className="sn-mult-hint"> — {mult}× base rate &nbsp;
-                <span style={{ color: multColor(mult), fontWeight: 600 }}>{multLabel(mult)}</span>
-              </span>
-            </label>
-            <div className="sn-presets">
-              {MULT_PRESETS.map(p => (
-                <button key={p.value} type="button"
-                  className={`sn-preset${parseFloat(form.multiplier) === p.value ? " sn-preset-active" : ""}`}
-                  onClick={() => setForm(f => ({ ...f, multiplier: p.value }))}>
-                  <span className="sn-preset-val">{p.label}</span>
-                  <span className="sn-preset-hint">{p.hint}</span>
-                </button>
-              ))}
-              <input className="adm-input sn-preset-custom" type="number" step="0.05" min="0.1" max="10"
-                value={form.multiplier}
-                onChange={e => setForm(f => ({ ...f, multiplier: e.target.value }))}
-                title="Custom multiplier" />
-            </div>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Min Nights</label>
-            <input className="adm-input" type="number" min="1" max="90" value={form.min_nights}
-              onChange={e => setForm(f => ({ ...f, min_nights: e.target.value }))} />
-          </div>
-        </div>
-        <div className="sn-form-actions">
-          <button className="adm-btn adm-btn-primary" onClick={save}
-            disabled={busy || !form.name.trim() || !form.start_date || !form.end_date}>
-            {busy ? "Saving…" : isEdit ? "Update Season" : "Add Season"}
-          </button>
-          <button className="adm-btn" onClick={cancelForm}>Cancel</button>
-        </div>
-      </div>
-    );
-  }
-
-  const formOpen = adding || editId !== null;
-
-  return (
-    <div className="sn-wrap">
-      <div className="adm-section-head">
-        <div>
-          <h2 className="adm-section-title">Seasonal Rates</h2>
-          <p className="adm-section-sub">Date ranges that multiply the base room rate. Overlapping seasons use the higher multiplier.</p>
-        </div>
-        {!formOpen && (
-          <button className="adm-btn adm-btn-primary" onClick={startAdd}>+ Add Season</button>
-        )}
-      </div>
-
-      {adding && <SeasonForm />}
-
-      {loading ? (
-        <div className="adm-loading">Loading…</div>
-      ) : list.length === 0 && !adding ? (
-        <div className="adm-empty">
-          No seasonal rates yet. Add one to override the base rate for specific date ranges.
-        </div>
-      ) : (
-        <div className="sn-list">
-          {list.map(s => {
-            const color = multColor(s.multiplier);
-            return (
-              <div key={s.id} className="sn-card">
-                {editId === s.id ? (
-                  <SeasonForm isEdit />
-                ) : (
-                  <div className="sn-card-inner">
-                    <div className="sn-card-left">
-                      <div className="sn-mult-badge" style={{ background: `${color}1a`, color }}>
-                        {s.multiplier}×
-                      </div>
-                      <div className="sn-card-info">
-                        <p className="sn-name">{s.name}</p>
-                        <p className="sn-dates">
-                          {fmtDate(s.start_date)} – {fmtDate(s.end_date)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="sn-card-right">
-                      <span className="sn-meta-pill" style={{ color, background: `${color}12` }}>
-                        {multLabel(s.multiplier)}
-                      </span>
-                      {s.min_nights > 1 && (
-                        <span className="sn-meta-pill">Min {s.min_nights} nights</span>
-                      )}
-                      <button className="adm-btn-sm" onClick={() => startEdit(s)}>Edit</button>
-                      <button className="adm-btn-sm adm-btn-danger" onClick={() => del(s.id)}>Delete</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ── Analytics tab ─────────────────────────────────────────────────────────────
 function OccupancyTrend({ months }) {
@@ -4113,34 +3648,17 @@ function BlockedDates({ a, slug, toast }) {
   );
 }
 
-// ── Transfers + Routes combined view ─────────────────────────────────────────
-function TransfersHub({ a, slug, currency, toast, onRefresh }) {
-  const [subTab, setSubTab] = useState("requests");
-  return (
-    <>
-      <div className="adm-subtabs">
-        <button className={`adm-subtab${subTab === "requests" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("requests")}>Requests</button>
-        <button className={`adm-subtab${subTab === "routes" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("routes")}>Routes</button>
-      </div>
-      {subTab === "requests" && <Transfers a={a} slug={slug} currency={currency} toast={toast} onRefresh={onRefresh} />}
-      {subTab === "routes"   && <TransferRoutes a={a} slug={slug} currency={currency} toast={toast} />}
-    </>
-  );
-}
 
 const NAV_GROUPS = [
   { label: "Operations", items: [
     ["overview",      "Today",         "M3 22V10l9-7 9 7v12M9 22v-7h6v7"],
     ["bookings",      "Bookings",      "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"],
-    ["transfers",     "Transfers",     "M17 8l4 4-4 4M3 12h18"],
-    ["conversations", "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
-    ["requests",      "Requests",      "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 0 2-2h2a2 2 0 0 1 2 2m-6 9l2 2 4-4"],
+["conversations", "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
   ]},
   { label: "Content", items: [
     ["rooms",         "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
     ["blocked",       "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
-    ["seasons",       "Seasons",       "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2"],
-    ["experiences",   "Experiences",   "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"],
+["experiences",   "Experiences",   "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"],
     ["kb",            "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
   ]},
   { label: "Settings", items: [
@@ -4157,8 +3675,7 @@ export default function AdminPanel({ user }) {
   const [tab,         setTab]         = useState("overview");
   const [handoffs,    setHandoffs]    = useState(0);
   const [pending,     setPending]     = useState(0);
-  const [openSRs,     setOpenSRs]     = useState(0);
-  const [currency,    setCurrency]    = useState("USD");
+const [currency,    setCurrency]    = useState("USD");
   const [lastRefresh, setLastRefresh] = useState(null);
   const [refreshing,  setRefreshing]  = useState(false);
   const [tick,        setTick]        = useState(0);
@@ -4172,8 +3689,7 @@ export default function AdminPanel({ user }) {
     a.summary(slug).then(s => {
       setHandoffs(s.open_handoffs);
       setPending(s.pending);
-      setOpenSRs(s.open_service_requests ?? 0);
-      setLastRefresh(Date.now());
+setLastRefresh(Date.now());
     }).catch(() => {});
   }, [a, slug]);
 
@@ -4260,7 +3776,6 @@ export default function AdminPanel({ user }) {
                   <span>{label}</span>
                   {id === "bookings"      && pending  > 0 && <span className="badge badge-amber">{pending}</span>}
                   {id === "conversations" && handoffs > 0 && <span className="badge">{handoffs}</span>}
-                  {id === "requests"      && openSRs  > 0 && <span className="badge badge-red">{openSRs}</span>}
                 </button>
               ))}
             </div>
@@ -4310,14 +3825,11 @@ export default function AdminPanel({ user }) {
         <main className="admin-main" key={slug}>
           {slug && tab === "overview"      && <Overview      a={a} slug={slug} goTo={setTab}/>}
           {slug && tab === "bookings"      && <BookingsCalendar a={a} slug={slug} toast={toast} onRefresh={refreshBadges} initialSearch={bookingJump} onJumpConsumed={() => setBookingJump("")}/>}
-          {slug && tab === "transfers"     && <TransfersHub     a={a} slug={slug} currency={currency} toast={toast} onRefresh={refreshBadges}/>}
-          {slug && tab === "experiences"   && <Experiences      a={a} slug={slug} currency={currency} toast={toast}/>}
+{slug && tab === "experiences"   && <Experiences      a={a} slug={slug} currency={currency} toast={toast}/>}
           {slug && tab === "conversations" && <Conversations    a={a} slug={slug} onChange={refreshBadges} onViewBooking={ref => { setBookingJump(ref); setTab("bookings"); }}/>}
-          {slug && tab === "requests"      && <ServiceRequests  a={a} slug={slug} toast={toast} onRefresh={refreshBadges}/>}
           {slug && tab === "kb"            && <KnowledgeBase    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "rooms"         && <Rooms            a={a} slug={slug} toast={toast} currency={currency}/>}
           {slug && tab === "blocked"       && <BlockedDates     a={a} slug={slug} toast={toast}/>}
-          {slug && tab === "seasons"       && <Seasons          a={a} slug={slug} toast={toast}/>}
           {slug && tab === "notifications" && <Notifications    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "customize"     && <Customize        a={a} slug={slug} toast={toast}/>}
           {slug && tab === "property"      && <PropertySettings a={a} slug={slug} currency={currency} toast={toast}/>}
