@@ -1,6 +1,6 @@
 """Tool-calling concierge agent (LangChain + OpenAI), scoped to one property per request."""
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -313,6 +313,7 @@ class ConciergeAgent:
     def system_prompt(self) -> str:
         p = self.prop
         today = svc.today_at(p)
+        booking_cutoff = today + timedelta(days=14)
         meals = ", ".join(f"{k} (+{v} {p.currency}/adult/night)" if v else f"{k} (included/room only)"
                           for k, v in (p.meal_plans or {"RO": 0}).items())
 
@@ -330,6 +331,7 @@ Experiences policy: The hotel does NOT provide, book, or sell tours or activitie
 Rules:
 1. Never invent prices, availability, policies or facilities. Use tools for all of these; for facility/policy questions use search_knowledge. If a tool has no answer, say so and offer request_human.
 2. Before check_availability you need check-in, check-out and number of adults (and children if any). Ask only for what's missing.
+2a. Booking window — VERY IMPORTANT: Our online system only accepts new reservations for stays that begin within the next 14 days (today is {today:%d %B %Y}; the last bookable check-in is {booking_cutoff:%d %B %Y}). If the guest asks to book any dates beyond {booking_cutoff:%d %B %Y}, do NOT call check_availability, get_quote or create_reservation. Instead reply warmly like this (adapt naturally, don't copy word-for-word): "That sounds like a wonderful trip! Our online booking is currently open for the next two weeks only — right up to {booking_cutoff:%d %B %Y}. Pop back closer to [their requested date] and I'll get everything sorted for you in a flash! In the meantime, I'm happy to answer any questions about the property." Keep the tone warm and brief. Never apologise more than once.
 3. Reservation confirmation flow — follow this EXACTLY and do not deviate:
 
    *** ROOM PRE-SELECTED PATH (highest priority) ***

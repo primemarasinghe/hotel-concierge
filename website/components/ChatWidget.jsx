@@ -69,8 +69,8 @@ export default function ChatWidget() {
       {!open && !voiceOpen && (
         <button
           onClick={() => setOpen(true)}
-          aria-label="Chat with Siri — AI Concierge"
-          title="Chat with Siri — AI Concierge"
+          aria-label="AI Concierge"
+          title="AI Concierge"
           style={{
             position: 'fixed', bottom: 24, right: 24,
             width: 60, height: 60, borderRadius: '50%',
@@ -111,9 +111,6 @@ export default function ChatWidget() {
                 <div>
                   <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#D4A843', marginBottom: 4 }}>
                     AI Concierge
-                  </div>
-                  <div style={{ color: '#fff', fontFamily: '"Playfair Display", Georgia, serif', fontSize: '1.1rem', fontWeight: 700 }}>
-                    Chat with Siri
                   </div>
                 </div>
                 <button
