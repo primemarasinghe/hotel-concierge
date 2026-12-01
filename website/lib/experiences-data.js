@@ -1,0 +1,78 @@
+// Static nearby attractions — no backend needed.
+// Images live in /public/images/experiences/{slug}.png
+const EXPERIENCES = [
+  {
+    id: 1,
+    name: "Sigiriya Rock Fortress Guided Climb",
+    category: "culture",
+    description: "Ascend the iconic 5th-century rock fortress rising 200 metres above the jungle. Marvel at ancient frescoes, the Mirror Wall, and sweeping views of the Cultural Triangle from the summit plateau.",
+    duration: "3–4 hours",
+    tags: ["UNESCO Heritage", "History", "Panoramic Views"],
+    family_friendly: true,
+  },
+  {
+    id: 2,
+    name: "Pidurangala Rock Sunrise Hike",
+    category: "adventure",
+    description: "Beat the crowds and climb Pidurangala at dawn for the most spectacular view of Sigiriya Rock from above. A rewarding scramble through forest and boulders that ends with a breathtaking sunrise panorama.",
+    duration: "2–3 hours",
+    tags: ["Sunrise", "Hiking", "Photography"],
+    family_friendly: false,
+  },
+  {
+    id: 3,
+    name: "Minneriya National Park Elephant Safari",
+    category: "wildlife",
+    description: "Witness the famous 'The Gathering' — one of the largest congregations of wild Asian elephants on earth. Jeep safari through open grasslands and ancient tank shores as herds of hundreds roam freely.",
+    duration: "3–4 hours",
+    tags: ["Elephants", "Safari", "Wildlife"],
+    family_friendly: true,
+  },
+  {
+    id: 4,
+    name: "Dambulla Cave Temple Visit",
+    category: "culture",
+    description: "Explore Sri Lanka's largest and best-preserved cave temple complex, home to over 150 Buddhist statues and intricate ceiling murals dating back 2,000 years. A UNESCO World Heritage Site.",
+    duration: "2 hours",
+    tags: ["UNESCO Heritage", "Buddhism", "Cave Art"],
+    family_friendly: true,
+  },
+  {
+    id: 5,
+    name: "Polonnaruwa Ancient City Day Trip",
+    category: "culture",
+    description: "Cycle or tuk-tuk through the magnificent ruins of Sri Lanka's medieval capital. See colossal Buddha statues, royal palaces, and sacred dagobas spread across a vast archaeological park.",
+    duration: "Full day",
+    tags: ["UNESCO Heritage", "Ruins", "Cycling"],
+    family_friendly: true,
+  },
+  {
+    id: 6,
+    name: "Hiriwadunna Village Lake Tour",
+    category: "wildlife",
+    description: "Glide by catamaran across a serene ancient reservoir surrounded by paddy fields and jungle. Spot water birds, visit a traditional village, and enjoy a home-cooked Sri Lankan lunch with a local family.",
+    duration: "3 hours",
+    tags: ["Village Life", "Boat Ride", "Local Food"],
+    family_friendly: true,
+  },
+  {
+    id: 7,
+    name: "Cycling Through Sigiriya Paddy Fields",
+    category: "adventure",
+    description: "Pedal along quiet village paths through emerald paddy fields with Sigiriya Rock as your backdrop. Stop at a local farm, chat with villagers, and experience the unhurried rhythm of rural Sri Lanka.",
+    duration: "2–3 hours",
+    tags: ["Cycling", "Village", "Scenic"],
+    family_friendly: true,
+  },
+  {
+    id: 8,
+    name: "Ayurveda Herbal Garden Walk",
+    category: "wellness",
+    description: "Wander through a traditional Sri Lankan herbal garden with an Ayurvedic practitioner. Learn about medicinal plants, spices, and ancient healing traditions, ending with a soothing herbal tea tasting.",
+    duration: "1.5 hours",
+    tags: ["Ayurveda", "Wellness", "Herbal"],
+    family_friendly: true,
+  },
+];
+
+export default EXPERIENCES;

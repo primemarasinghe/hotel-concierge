@@ -1,17 +1,18 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { fetchRooms, fetchExperiences } from '../lib/api';
+import { fetchRooms } from '../lib/api';
 import AskConciergeButton from '../components/AskConciergeButton';
 import ExperienceSlider from '../components/ExperienceSlider';
+import EXPERIENCES from '../lib/experiences-data';
 
 export const dynamic = 'force-dynamic';
 
 async function getData() {
   try {
-    const [rooms, experiences] = await Promise.all([fetchRooms(), fetchExperiences()]);
-    return { rooms, experiences };
+    const rooms = await fetchRooms();
+    return { rooms };
   } catch {
-    return { rooms: [], experiences: [] };
+    return { rooms: [] };
   }
 }
 
@@ -139,7 +140,8 @@ function ExperienceCard({ exp }) {
 }
 
 export default async function HomePage() {
-  const { rooms, experiences } = await getData();
+  const { rooms } = await getData();
+  const experiences = EXPERIENCES;
   const previewRooms = rooms.slice(0, 3);
   const hasHeroImage = true; // set false if image not yet added
 

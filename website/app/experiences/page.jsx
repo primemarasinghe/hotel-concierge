@@ -1,13 +1,8 @@
 import Image from 'next/image';
-import { fetchExperiences } from '../../lib/api';
 import AskConciergeButton from '../../components/AskConciergeButton';
+import EXPERIENCES from '../../lib/experiences-data';
 
-export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Explore Nearby — Leisureville Sigiriya' };
-
-async function getExperiences() {
-  try { return await fetchExperiences(); } catch { return []; }
-}
 
 function toSlug(name) {
   return name.toLowerCase()
@@ -185,8 +180,8 @@ function ExperienceCard({ exp }) {
   );
 }
 
-export default async function ExperiencesPage() {
-  const experiences = await getExperiences();
+export default function ExperiencesPage() {
+  const experiences = EXPERIENCES;
   const categories = [...new Set(experiences.map(e => e.category))].sort();
 
   return (
@@ -219,7 +214,7 @@ export default async function ExperiencesPage() {
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 48, flexWrap: 'wrap' }}>
             {[
-              { num: String(experiences.length || 8), label: 'Nearby Attractions' },
+              { num: '8', label: 'Nearby Attractions' },
               { num: '5 min', label: 'to Sigiriya Rock' },
               { num: 'Free', label: 'Local Guidance' },
             ].map((s, i) => (
@@ -247,48 +242,41 @@ export default async function ExperiencesPage() {
       {/* ── Cards ── */}
       <div style={{ background: '#FAF7F2', padding: '60px 24px 100px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-          {experiences.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '80px 0', color: '#8A7A6A' }}>
-              <p>Unable to load attractions right now.</p>
-              <AskConciergeButton message="What can I explore near Leisureville Sigiriya?" label="Ask our concierge →" />
-            </div>
-          ) : (
-            categories.map(cat => {
-              const catExps = experiences.filter(e => e.category === cat);
-              const cm = getCatMeta(cat);
-              return (
-                <div key={cat} style={{ marginBottom: 64 }}>
-                  {/* Category header */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28, paddingBottom: 18, borderBottom: '1px solid #EDE3D4' }}>
-                    <div style={{
-                      width: 44, height: 44, borderRadius: 12, flexShrink: 0,
-                      background: cm.bg, border: `1px solid ${cm.border}`,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      color: cm.accent,
-                    }}>
-                      <span style={{ transform: 'scale(1.3)' }}>{cm.icon}</span>
-                    </div>
-                    <div>
-                      <h2 style={{
-                        fontFamily: '"Playfair Display", Georgia, serif',
-                        fontSize: '1.5rem', fontWeight: 700, color: '#2D1F0A', margin: 0,
-                      }}>
-                        {cm.label}
-                      </h2>
-                      <span style={{ fontSize: '0.76rem', color: '#8A7A6A' }}>
-                        {catExps.length} {catExps.length === 1 ? 'attraction' : 'attractions'} nearby
-                      </span>
-                    </div>
+          {categories.map(cat => {
+            const catExps = experiences.filter(e => e.category === cat);
+            const cm = getCatMeta(cat);
+            return (
+              <div key={cat} style={{ marginBottom: 64 }}>
+                {/* Category header */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28, paddingBottom: 18, borderBottom: '1px solid #EDE3D4' }}>
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 12, flexShrink: 0,
+                    background: cm.bg, border: `1px solid ${cm.border}`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: cm.accent,
+                  }}>
+                    <span style={{ transform: 'scale(1.3)' }}>{cm.icon}</span>
                   </div>
-
-                  {/* Grid */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
-                    {catExps.map(e => <ExperienceCard key={e.id} exp={e} />)}
+                  <div>
+                    <h2 style={{
+                      fontFamily: '"Playfair Display", Georgia, serif',
+                      fontSize: '1.5rem', fontWeight: 700, color: '#2D1F0A', margin: 0,
+                    }}>
+                      {cm.label}
+                    </h2>
+                    <span style={{ fontSize: '0.76rem', color: '#8A7A6A' }}>
+                      {catExps.length} {catExps.length === 1 ? 'attraction' : 'attractions'} nearby
+                    </span>
                   </div>
                 </div>
-              );
-            })
-          )}
+
+                {/* Grid */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
+                  {catExps.map(e => <ExperienceCard key={e.id} exp={e} />)}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
