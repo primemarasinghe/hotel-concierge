@@ -89,6 +89,17 @@ function CopyButton({ text }) {
   );
 }
 
+function loadPayHereScript() {
+  return new Promise((resolve, reject) => {
+    if (window.payhere) { resolve(); return; }
+    const s = document.createElement("script");
+    s.src = "https://www.payhere.lk/lib/payhere.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Could not load PayHere"));
+    document.head.appendChild(s);
+  });
+}
+
 function PayNowButton({ slug, reference }) {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState("");
@@ -103,23 +114,33 @@ function PayNowButton({ slug, reference }) {
         throw new Error(j.detail || "Payment unavailable — please try again.");
       }
       const d = await res.json();
-      const url = d.sandbox
-        ? "https://sandbox.payhere.lk/pay/checkout"
-        : "https://www.payhere.lk/pay/checkout";
 
-      const form = document.createElement("form");
-      form.method  = "POST";
-      form.action  = url;
-      form.style.display = "none";
-      const fields = {
+      await loadPayHereScript();
+
+      window.payhere.onCompleted = function() {
+        setLoading(false);
+        window.dispatchEvent(new CustomEvent("payhere-success", { detail: { ref: reference } }));
+      };
+      window.payhere.onDismissed = function() {
+        setLoading(false);
+      };
+      window.payhere.onError = function(err) {
+        setLoading(false);
+        setError("Payment failed — please try again.");
+        console.error("[PayHere] error:", err);
+      };
+
+      window.payhere.startPayment({
+        sandbox:     d.sandbox,
         merchant_id: d.merchant_id,
         return_url:  d.return_url,
         cancel_url:  d.cancel_url,
         notify_url:  d.notify_url,
         order_id:    d.order_id,
         items:       d.items,
-        currency:    d.currency,
         amount:      d.amount,
+        currency:    d.currency,
+        hash:        d.hash,
         first_name:  d.first_name,
         last_name:   d.last_name,
         email:       d.email,
@@ -127,15 +148,7 @@ function PayNowButton({ slug, reference }) {
         address:     d.address,
         city:        d.city,
         country:     d.country,
-        hash:        d.hash,
-      };
-      for (const [k, v] of Object.entries(fields)) {
-        const inp = document.createElement("input");
-        inp.type = "hidden"; inp.name = k; inp.value = v;
-        form.appendChild(inp);
-      }
-      document.body.appendChild(form);
-      form.submit();
+      });
     } catch (e) {
       setError(e.message);
       setLoading(false);
@@ -147,7 +160,7 @@ function PayNowButton({ slug, reference }) {
       {error && <p className="folio-pay-error">{error}</p>}
       <button className="folio-pay-btn" onClick={handlePay} disabled={loading}>
         {loading
-          ? <><span className="folio-pay-spin" />Redirecting…</>
+          ? <><span className="folio-pay-spin" />Opening payment…</>
           : <>Pay Now &rarr;</>
         }
       </button>
@@ -437,7 +450,7 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
 
 const STATUS_LABEL = { pending: "Awaiting confirmation", confirmed: "Confirmed", cancelled: "Cancelled" };
 
-export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = "" }) {
+export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = "", paidRefs = new Set() }) {
   const d = event.data;
 
   if (event.type === "room_cards") {
@@ -457,11 +470,14 @@ export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = 
   }
 
   if (event.type === "booking_created" || event.type === "booking_modified") {
+    const isPaid = paidRefs.has(d.reference);
+    const statusLabel = isPaid && d.status === "pending" ? "Payment submitted" : (STATUS_LABEL[d.status] || d.status);
+    const statusClass = isPaid && d.status === "pending" ? "status-confirmed" : `status-${d.status}`;
     return (
       <div className="folio" role="group" aria-label={`Booking ${d.reference}`}>
         <div className="folio-head">
           <span>{event.type === "booking_created" ? "Booking reference" : "Booking updated"}</span>
-          <span className={`status status-${d.status}`}>{STATUS_LABEL[d.status] || d.status}</span>
+          <span className={`status ${statusClass}`}>{statusLabel}</span>
         </div>
         <div className="folio-ref-row">
           <div className="folio-ref">{d.reference}</div>
@@ -478,15 +494,36 @@ export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = 
           <dt>Total</dt>
           <dd className="folio-total">{money(d.total, d.currency)}</dd>
         </dl>
-        {d.status === "pending" && event.type === "booking_created" && slug && (
+        {isPaid ? (
+          <div className="folio-pay-done">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-5"/></svg>
+            Payment received — confirmation email coming shortly
+          </div>
+        ) : d.status === "pending" && event.type === "booking_created" && slug ? (
           <PayNowButton slug={slug} reference={d.reference} />
-        )}
-        {d.status === "pending" && !(event.type === "booking_created" && slug) && (
+        ) : (
           <p className="folio-note">We&apos;ll email you once your booking is confirmed.</p>
         )}
       </div>
     );
   }
+  if (event.type === "payment_success") {
+    return (
+      <div className="folio">
+        <div className="folio-head">
+          <span>Payment received</span>
+          <span className="status status-confirmed">Confirmed</span>
+        </div>
+        <div className="folio-ref-row">
+          <div className="folio-ref">{d.reference}</div>
+          <CopyButton text={d.reference} />
+        </div>
+        <div className="folio-tear" aria-hidden="true" />
+        <p className="folio-note">Your payment is received. A confirmation email will be sent to you shortly.</p>
+      </div>
+    );
+  }
+
   if (event.type === "booking_cancelled") {
     return (
       <div className="folio folio-quiet">
@@ -714,9 +751,13 @@ function HistoryPanel({ sessions, currentSid, onSelect, onNewChat, onDelete }) {
   );
 }
 
-export default function ChatPanel({ slug, onClose, fill = false, initialMessage = "", onOpenVoice = null, guestEmail = null, startFresh = false }) {
+export default function ChatPanel({ slug, onClose, fill = false, initialMessage = "", onOpenVoice = null, guestEmail = null, startFresh = false, paymentRef = "" }) {
   const [prop, setProp]         = useState(null);
   const [messages, setMessages] = useState([]);
+  const [paidRefs, setPaidRefs] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem("hc-paid-refs") || "[]")); }
+    catch { return new Set(); }
+  });
   const [input, setInput]       = useState("");
   const [busy, setBusy]         = useState(false);
   const [error, setError]       = useState("");
@@ -743,7 +784,9 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
   const BAR_COUNT = 16;
   const sessionKey  = `hc-session-${slug}`;
   const sessionsKey = `hc-sessions-${slug}`;
+  const payEventsKey = `hc-pay-events-${slug}`;
   const [sid, setSid] = useState("");
+  const sidRef = useRef("");
   const listRef  = useRef(null);
   const inputRef = useRef(null);
 
@@ -780,6 +823,16 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
     setProp(null); setError("");
 
     async function init() {
+      // Check for a pending payment return (fallback for redirect mode)
+      let paymentReturn = null;
+      const rawPay = localStorage.getItem("hc-payment-success");
+      if (rawPay) {
+        try {
+          const pp = JSON.parse(rawPay);
+          if (Date.now() - pp.ts < 600000 && pp.slug === slug) paymentReturn = pp;
+        } catch {}
+      }
+
       // Logged-in guest: always resolve session server-side, never use another user's localStorage
       let id = null;
       if (guestEmail && !startFresh) {
@@ -791,8 +844,8 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
         }
         store.set(sessionKey, id); // keep localStorage in sync for this user
       } else {
-        // Anonymous OR fresh session requested — always start new
-        id = newSessionId();
+        // Use the booking session ID if returning from payment, otherwise reuse or create
+        id = (paymentReturn?.sessionId) || (startFresh ? newSessionId() : (store.get(sessionKey) || newSessionId()));
         store.set(sessionKey, id);
       }
       if (!live) return;
@@ -808,7 +861,16 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
         ]);
         if (!live) return;
         setProp(p);
-        setMessages(h.messages);
+        const msgs = injectPayEvents([...h.messages], id);
+
+        if (paymentReturn) {
+          const alreadyIn = msgs.some(m => m.events?.some(ev => ev.type === "payment_success" && ev.data?.reference === paymentReturn.ref));
+          if (!alreadyIn) {
+            msgs.push({ role: "assistant", content: "", events: [{ type: "payment_success", data: { reference: paymentReturn.ref } }], ts: Date.now() });
+          }
+          localStorage.removeItem("hc-payment-success");
+        }
+        setMessages(msgs);
         setHistoryCount(h.messages.length);
         setBlockedDates(bd.blocked || []);
         setFullyBookedDates(fb.fully_booked || []);
@@ -825,6 +887,50 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
+
+  useEffect(() => { sidRef.current = sid; }, [sid]);
+
+  useEffect(() => {
+    function onPayHereSuccess(e) {
+      const ref = e.detail?.ref;
+      if (!ref) return;
+
+      // 1. Mark ref as paid (for folio card paid state)
+      setPaidRefs(prev => {
+        const next = new Set(prev);
+        next.add(ref);
+        try { localStorage.setItem("hc-paid-refs", JSON.stringify([...next])); } catch {}
+        return next;
+      });
+
+      // 2. Persist the payment_success message so it survives chat close/reopen
+      try {
+        const existing = JSON.parse(localStorage.getItem(payEventsKey) || "[]");
+        const alreadySaved = existing.some(ev => ev.reference === ref && ev.sessionId === sidRef.current);
+        if (!alreadySaved) {
+          existing.push({ sessionId: sidRef.current, reference: ref, ts: Date.now() });
+          localStorage.setItem(payEventsKey, JSON.stringify(existing));
+        }
+      } catch {}
+
+      // 3. Append payment_success message to current chat immediately
+      setMessages(prev => {
+        const alreadyInChat = prev.some(m => m.events?.some(ev => ev.type === "payment_success" && ev.data?.reference === ref));
+        if (alreadyInChat) return prev;
+        return [...prev, {
+          role: "assistant",
+          content: "",
+          events: [{ type: "payment_success", data: { reference: ref } }],
+          ts: Date.now(),
+        }];
+      });
+
+      // 4. Bump session to top of history list so user can find it
+      upsertSession(sidRef.current, `Payment confirmed · ${ref}`);
+    }
+    window.addEventListener("payhere-success", onPayHereSuccess);
+    return () => window.removeEventListener("payhere-success", onPayHereSuccess);
+  }, [payEventsKey]);
 
   const initialMsgSentRef = useRef(false);
   useEffect(() => {
@@ -1070,7 +1176,6 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
     setMessages([]);
     setHistoryCount(0);
     setError("");
-    setLang("en");
     _clearStream();
   }
 
@@ -1096,6 +1201,20 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
     if (id === sid) restart();
   }
 
+  function injectPayEvents(msgs, sessionId) {
+    try {
+      const payEvents = JSON.parse(localStorage.getItem(payEventsKey) || "[]");
+      for (const pe of payEvents) {
+        if (pe.sessionId !== sessionId) continue;
+        const alreadyIn = msgs.some(m => m.events?.some(ev => ev.type === "payment_success" && ev.data?.reference === pe.reference));
+        if (!alreadyIn) {
+          msgs.push({ role: "assistant", content: "", events: [{ type: "payment_success", data: { reference: pe.reference } }], ts: pe.ts });
+        }
+      }
+    } catch {}
+    return msgs;
+  }
+
   async function openSession(id) {
     if (id === sid) { setShowHistory(false); return; }
     setShowHistory(false);
@@ -1108,7 +1227,8 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
     setBusy(true);
     try {
       const h = await api.history(slug, id);
-      setMessages(h.messages);
+      const msgs = injectPayEvents([...h.messages], id);
+      setMessages(msgs);
       setHistoryCount(h.messages.length);
     } catch {}
     setBusy(false);
@@ -1212,7 +1332,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
                   {m.role === "assistant" ? <RichText text={m.content} /> : <p>{m.content}</p>}
                 </div>
               )}
-              {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} />)}
+              {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} />)}
             </div>
             {m.role === "user" && <UserAvatar />}
           </div>
@@ -1227,7 +1347,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
                   <RichText text={streamContent} />
                 </div>
               )}
-              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} />)}
+              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} />)}
             </div>
           </div>
         )}

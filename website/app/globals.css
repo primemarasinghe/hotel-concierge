@@ -1189,6 +1189,7 @@ body {
 .folio-pay-error { font-size: 0.8rem; color: #c0392b; margin: 0; }
 @keyframes folio-spin { to { transform: rotate(360deg); } }
 .folio-pay-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: folio-spin 0.7s linear infinite; }
+.folio-pay-done { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; padding: 9px 12px; background: #f0faf3; border: 1px solid #a8dab8; border-radius: 8px; color: #1a7a3a; font-size: 0.82rem; font-weight: 500; }
 
 .handoff { font-size: 0.85rem; color: var(--handoff-ink); background: var(--handoff-bg); padding: 8px 12px; border-radius: 10px; }
 

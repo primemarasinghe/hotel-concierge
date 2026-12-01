@@ -236,18 +236,27 @@ def booking_received(d: dict, prop: dict) -> None:
           html, from_name=prop["name"])
 
 
-def booking_confirmed(d: dict, prop: dict) -> None:
-    """Guest: booking confirmed by staff."""
+def booking_confirmed(d: dict, prop: dict, payment_id: str = "") -> None:
+    """Guest: booking confirmed (after payment or staff confirmation)."""
+    if not _ready():
+        return
     first = d["guest_name"].split()[0]
+    rows = _stay_rows(d, prop)
+    if payment_id:
+        rows.append(("Payment", (
+            f"<span style='color:#14532D;font-weight:600;'>&#10003; Payment received</span>"
+            f"<span style='color:#666;font-size:12px;'>&nbsp;&nbsp;Ref: {payment_id}</span>"
+        )))
     html = _template(
         prop,
         title="Your booking is confirmed ✓",
-        subtitle=f"Great news, {first}! Your reservation has been confirmed. We look forward to welcoming you.",
-        rows=_stay_rows(d, prop),
+        subtitle=f"Great news, {first}! Your payment has been received and your reservation is confirmed. We look forward to welcoming you.",
+        rows=rows,
         ref=d["reference"],
         note=(f"Check-in is from <strong>{prop['check_in_time']}</strong> "
               f"on {_fmt_date(d['check_in'])}. "
-              f"If you have any questions before arrival, please don’t hesitate to contact us."),
+              f"Please quote your reference <strong>{d['reference']}</strong> on arrival. "
+              f"If you have any questions before your stay, please don't hesitate to contact us."),
     )
     _send(d["email"],
           f"Booking confirmed ✓ — {d['reference']} | {prop['name']}",
@@ -267,7 +276,7 @@ def booking_cancelled(d: dict, prop: dict) -> None:
             ("Was due",   f"{_fmt_date(d['check_in'])} – {_fmt_date(d['check_out'])}"),
             ("Guests",    _guests(d["adults"], d["children"])),
         ],
-        note=("If you didn’t request this cancellation or have any questions, "
+        note=("If you didn't request this cancellation or have any questions, "
               "please contact us using the details below."),
         note_color="#c0392b",
     )
@@ -355,4 +364,56 @@ def staff_new_booking(d: dict, prop: dict) -> None:
     )
     _send(settings.staff_email,
           f"New booking: {d['reference']} — {d['guest_name']} (check-in {d['check_in'][:10]})",
+          html, from_name=prop["name"])
+
+
+def booking_pending_payment(d: dict, prop: dict) -> None:
+    """Guest: booking created but awaiting payment via PayHere."""
+    if not _ready():
+        return
+    first = d["guest_name"].split()[0]
+    html = _template(
+        prop,
+        title="Complete your payment to confirm",
+        subtitle=f"Hi {first}, your booking is reserved and awaiting payment. Complete payment to confirm your stay.",
+        rows=_stay_rows(d, prop),
+        ref=d["reference"],
+        note=(f"Your booking reference is <strong>{d['reference']}</strong>. "
+              f"Return to the chat and click <strong>Pay Now</strong> to complete your payment. "
+              f"Your reservation will be confirmed automatically once payment is received."),
+    )
+    _send(d["email"],
+          f"Complete payment to confirm — {d['reference']} | {prop['name']}",
+          html, from_name=prop["name"])
+
+
+def staff_booking_confirmed(d: dict, prop: dict) -> None:
+    """Staff alert: booking confirmed after successful payment."""
+    if not settings.staff_email:
+        return
+    nights = d["nights"]
+    rows: list[tuple[str, str]] = [
+        ("Reference",  f"<strong>{d['reference']}</strong>"),
+        ("Guest",      d["guest_name"]),
+        ("Email",      d["email"]),
+        ("Phone",      d.get("phone") or "&mdash;"),
+        ("Room",       f"{d['units']} &times; {d['room']}" if d["units"] > 1 else d["room"]),
+        ("Check-in",   _fmt_date(d["check_in"])),
+        ("Check-out",  _fmt_date(d["check_out"])),
+        ("Duration",   f"{nights} night{'s' if nights != 1 else ''}"),
+        ("Guests",     f"{_guests(d['adults'], d['children'])} &middot; {d['meal_plan']}"),
+        ("Total",      f"<strong>{_money(d['total'], d['currency'])}</strong>"),
+        ("Payment",    "<span style='color:#14532D;font-weight:600;'>&#10003; Paid via PayHere</span>"),
+    ]
+    if d.get("special_requests"):
+        rows.append(("Requests", f"<em>{d['special_requests']}</em>"))
+    html = _template(
+        prop,
+        title="Booking confirmed — payment received ✓",
+        subtitle=f"Payment received for {d['guest_name']}. The booking is now confirmed.",
+        rows=rows,
+        note="No action required. The guest has been sent a confirmation email automatically.",
+    )
+    _send(settings.staff_email,
+          f"Booking confirmed: {d['reference']} — {d['guest_name']} (check-in {d['check_in'][:10]})",
           html, from_name=prop["name"])

@@ -18,6 +18,7 @@ export default function ChatWidget() {
   const [pendingMsg, setPendingMsg] = useState("");
   const [chatKey,    setChatKey]   = useState(0);
   const [startFresh, setStartFresh] = useState(false);
+  const [paymentRef, setPaymentRef] = useState("");
 
   // Redirect admin users to the admin panel immediately after login
   useEffect(() => {
@@ -27,15 +28,27 @@ export default function ChatWidget() {
   }, [session]);
 
   // Auto-open if returning from Google OAuth with ?chat=open
+  // or returning from PayHere with ?payment_ref=
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('chat') === 'open') {
       setOpen(true);
       params.delete('chat');
-      const q = params.toString();
-      window.history.replaceState({}, '', window.location.pathname + (q ? '?' + q : ''));
     }
+    const ref = params.get('payment_ref') || params.get('order_id') || params.get('ref');
+    if (ref && ref.startsWith('LV-')) {
+      setPaymentRef(ref);
+      setOpen(true);
+      params.delete('payment_ref');
+      params.delete('order_id');
+      params.delete('ref');
+      params.delete('payment_id');
+      params.delete('status_code');
+      params.delete('method');
+    }
+    const q = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (q ? '?' + q : ''));
   }, []);
 
   // Open on custom event (from "Book Now" or "Ask about this" buttons)
@@ -165,6 +178,7 @@ export default function ChatWidget() {
               guestEmail={session?.user?.email ?? null}
               initialMessage={pendingMsg}
               startFresh={startFresh}
+              paymentRef={paymentRef}
             />
           )}
         </div>

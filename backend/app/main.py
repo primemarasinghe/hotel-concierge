@@ -351,8 +351,10 @@ def chat(request: Request, body: ChatIn, background_tasks: BackgroundTasks,
             b = db.scalar(select(Booking).where(Booking.reference == ref))
             if b:
                 bd = _booking_email_data(b)
-                background_tasks.add_task(em.booking_received, bd, pd)
-                background_tasks.add_task(em.staff_new_booking, bd, pd)
+                if not settings.payhere_merchant_id:
+                    # Non-PayHere flow only: manual staff confirmation.
+                    background_tasks.add_task(em.booking_received, bd, pd)
+                    background_tasks.add_task(em.staff_new_booking, bd, pd)
 
     return {"reply": reply, "events": agent.events, "session_id": conv.id}
 
@@ -416,8 +418,13 @@ async def chat_stream(request: Request, body: ChatIn, background_tasks: Backgrou
                 b = db.scalar(select(Booking).where(Booking.reference == ref))
                 if b:
                     bd = _booking_email_data(b)
-                    background_tasks.add_task(em.booking_received, bd, pd)
-                    background_tasks.add_task(em.staff_new_booking, bd, pd)
+                    if settings.payhere_merchant_id:
+                        # PayHere flow: no email at creation — confirmation email sent after IPN.
+                        pass
+                    else:
+                        # Non-PayHere flow: manual staff confirmation.
+                        background_tasks.add_task(em.booking_received, bd, pd)
+                        background_tasks.add_task(em.staff_new_booking, bd, pd)
 
     return StreamingResponse(
         generate(),
@@ -560,8 +567,8 @@ def booking_pay_data(reference: str, prop: Property = Depends(get_property), db:
     return {
         "sandbox": settings.payhere_sandbox,
         "merchant_id": settings.payhere_merchant_id,
-        "return_url": f"{settings.payhere_return_url}?ref={reference}",
-        "cancel_url": f"{settings.payhere_cancel_url}?ref={reference}",
+        "return_url": f"{settings.payhere_return_url}?payment_ref={reference}",
+        "cancel_url": f"{settings.payhere_cancel_url}?payment_ref={reference}",
         "notify_url": settings.payhere_notify_url,
         "order_id": reference,
         "items": f"Stay at {prop.name}",
@@ -610,7 +617,10 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
             db.commit()
             prop = db.get(Property, b.property_id)
             if prop:
-                background_tasks.add_task(em.booking_confirmed, _booking_email_data(b), _prop_email_data(prop))
+                bd = _booking_email_data(b)
+                pd = _prop_email_data(prop)
+                background_tasks.add_task(em.booking_confirmed, bd, pd, b.payment_id or "")  # guest
+                background_tasks.add_task(em.staff_booking_confirmed, bd, pd)                # admin
 
     return Response(content="OK", status_code=200)
 
