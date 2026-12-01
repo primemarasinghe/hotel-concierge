@@ -252,13 +252,13 @@ def health():
 @app.get("/api/properties")
 def list_properties(db: Session = Depends(get_db)):
     return [{"slug": p.slug, "name": p.name, "kind": p.kind, "location": p.location,
-             "currency": p.currency, "assistant_name": "Chat Bot",
+             "currency": p.currency, "assistant_name": p.assistant_name,
              "accent": (p.contact or {}).get("accent", "#2f5d3a")}
             for p in db.scalars(select(Property).order_by(Property.name))]
 
 
 def _default_greeting(prop: Property) -> str:
-    return f"Hello! I'm Chat Bot 🙏 your AI concierge at {prop.name}. How can I help you today?"
+    return f"Hello! I'm {prop.assistant_name} 🙏 your AI concierge at {prop.name}. How can I help you today?"
 
 
 def _default_suggestions(prop: Property) -> list[str]:
@@ -275,7 +275,7 @@ def property_public(prop: Property = Depends(get_property)):
     contact = prop.contact or {}
     return {
         "slug": prop.slug, "name": prop.name, "kind": prop.kind, "location": prop.location,
-        "assistant_name": "Chat Bot", "currency": prop.currency,
+        "assistant_name": prop.assistant_name, "currency": prop.currency,
         "accent": contact.get("accent", "#2f5d3a"),
         "image_url": prop.image_url,
         "greeting": prop.greeting or _default_greeting(prop),

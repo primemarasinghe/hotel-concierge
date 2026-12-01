@@ -1,70 +1,80 @@
 # What to build next
 
-## Deferred (need external API)
-
-These were intentionally skipped in the current phase — they require third-party accounts or credentials before development can start.
+## Deferred (need external API / credentials)
 
 | Feature | Notes |
 |---|---|
-| **WhatsApp channel** | Reuse `ConciergeAgent.run`; map phone number → session id via Twilio / Meta Cloud API |
 | **Payment integration** | PayHere (LKR) or Stripe; generate a payment link on booking confirmation; mark booking `paid` on webhook |
+| **WhatsApp channel** | Reuse `ConciergeAgent.run`; map phone number → session id via Twilio / Meta Cloud API |
 | **OTA sync** | Two-way sync with a channel manager (Siteminder, Cloudbeds) so inventory and bookings flow both ways |
 
 ---
 
 ## High priority — no external dependency
 
-### 1. Proper staff authentication
-- Replace the single `ADMIN_TOKEN` env-var with JWT login (email + password)
-- Per-property roles: `owner`, `manager`, `front_desk`
-- Session expiry + refresh tokens
+### 1. JWT token auto-refresh in admin panel
+- Current 24-hour JWT is not silently refreshed in the browser
+- `/api/auth/{slug}/refresh` endpoint exists but is not wired to the frontend
+- Admin gets logged out mid-session after 24 hours
 
-### 2. Admin: edit rooms, rates, and seasons
-- UI to add / edit / delete room types and seasonal rate rules without touching `property.json`
-- Live preview of how a rate change affects a sample quote
+### 2. Bookings pagination in admin
+- Backend supports `page` / `page_size` / `pages` but the frontend loads all 50 per page with no next-page button
+- Needs pagination controls in the Bookings tab
 
-### 3. Admin: knowledge doc editor
-- CRUD for the markdown knowledge files that feed the RAG index
-- "Re-index" button to rebuild embeddings after a doc is saved
+### 3. Booking search and date filter
+- Backend already supports `search`, `date_from`, `date_to` query params
+- Frontend has the search box and date inputs but they may need wiring verification
 
-### 4. Guest profiles and repeat-guest recognition
-- Identify returning guests by email at booking time
-- Show prior stay history to the chatbot so it can greet repeat guests by name and reference past preferences
-- Loyalty discount tier (e.g. 5% after 3 stays)
+### 4. Conversation ↔ booking link in admin
+- Conversations that led to a booking show `booking_reference` in the API
+- Admin panel doesn't link from a conversation to its booking record
 
-### 5. Rate limiter and abuse protection on `/chat`
-- Per-IP and per-session token-bucket rate limit
-- Block or CAPTCHA if a session fires more than N requests / minute
+### 5. Service request notes from staff
+- `staff_notes` field exists on `ServiceRequest` model
+- No UI to write or display staff notes in the admin panel
 
-### 6. Export / reporting
-- CSV export of bookings from the admin dashboard
-- Monthly revenue PDF report (one-click, matching the existing Word-doc format used elsewhere in the business)
+### 6. Analytics date range filter
+- Analytics tab currently shows all-time / last 12 months fixed window
+- Needs a date range selector to slice by custom period
+
+### 7. Per-property email From address
+- All emails send from the global `email_from` / `smtp_user` config
+- Each property should ideally send from its own address
+
+### 8. Review URL
+- `property.json` has `review_url: ""` — needs a real Google or TripAdvisor review link
+- Used in review-request emails sent to guests after checkout
 
 ---
 
 ## Medium priority
 
-### 7. Push notifications for staff
-- Browser push when a new booking arrives or a service request is logged
-- Email alert to the property's inbox for pending bookings that are >2 hours old
+### 9. Weekend uplift UX
+- `weekend_uplift_pct` and `weekend_days` are configurable in settings
+- The settings UI needs clearer labelling (which days count as "weekend")
 
-### 8. Multi-image room gallery
+### 10. Multi-image room gallery
 - Replace the single `image_url` per room type with an array of images
 - Carousel in the chat widget when the agent shows room options
 
-### 9. Booking modification from chat
-- Currently guests can only modify dates via the admin; expose it through the agent too
-- Agent calls `modify_reservation` tool with guest-confirmed guard
+### 11. CSV export of bookings
+- One-click export from the Bookings tab
 
-### 10. Availability block calendar (admin)
-- Allow front desk to block specific dates on a room type (maintenance, VIP hold, etc.)
-- Blocked dates show in the calendar view and are excluded from agent availability checks
+### 12. KB RAM usage
+- Each chat turn re-fetches the top-k knowledge chunks from pgvector
+- Could cache the embeddings for the property in memory to reduce DB round trips
 
 ---
 
-## Nice to have / future
-
-- iOS / Android wrapper for the admin dashboard (React Native or PWA install)
-- Multi-currency display in the widget (show LKR with live FX to guest's locale)
-- AI-generated upsell suggestions at checkout based on stay history
-- Integration with Google Business Profile to auto-reply to reviews
+## Already implemented (for reference)
+- ✅ Staff JWT login (email + password, 24h token) + Google OAuth
+- ✅ Room / rate / season CRUD in admin panel
+- ✅ Knowledge doc editor (upload markdown, create/edit/delete chunks)
+- ✅ Rate limiter on `/chat` (per-session + per-IP token bucket)
+- ✅ Availability calendar with blocked dates + SLT sync
+- ✅ Transfer options management
+- ✅ Promo codes
+- ✅ Service requests (in-stay)
+- ✅ Pre-arrival and review emails (auto-dispatch every hour)
+- ✅ Analytics tab (revenue, occupancy, sources, lead time, room performance)
+- ✅ Pricing with no tax/service charge (exact room rate)

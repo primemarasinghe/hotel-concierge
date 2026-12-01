@@ -8,8 +8,8 @@
     "timezone": "Asia/Colombo",
     "check_in_time": "14:00",
     "check_out_time": "11:00",
-    "tax_pct": 18,
-    "service_charge_pct": 10,
+    "tax_pct": 0,
+    "service_charge_pct": 0,
     "weekend_uplift_pct": 0,
     "weekend_days": [4, 5],
     "meal_plans": {"RO": 0},
@@ -19,7 +19,7 @@
       "email": "leisureville@sltmobitel.lk",
       "accent": "#8B6914",
       "address": "Inamaluwa - Sigiriya Rd, Kimbissa, Sri Lanka",
-      "review_url": "https://www.sltmobitel.lk"
+      "review_url": ""
     },
     "assistant_name": "Siri",
     "tone": "warm, friendly Sri Lankan hospitality; helpful and informative",

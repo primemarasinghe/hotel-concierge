@@ -5,7 +5,7 @@ Check-in is from 2:00 PM and check-out is by 11:00 AM. Early check-in and late c
 Reservations are handled by the SLT-MOBITEL Leisureville office. You can reach them by phone at 0112021340, available 9:00 AM – 5:00 PM on weekdays (Monday to Friday). You can also visit www.sltmobitel.lk for more information. This concierge can assist with questions, but all bookings are confirmed through the reservations office.
 
 # Pricing
-Rooms are priced at LKR 10,000 per room per night. The bungalow has 3 bedrooms, so booking all three rooms costs LKR 30,000 per night for exclusive use by up to 12 guests. Taxes and service charges apply.
+Rooms are priced at LKR 10,000 per room per night. The bungalow has 2 bedrooms, so booking both rooms costs LKR 20,000 per night for exclusive use by up to 8 guests. The price quoted is the total — no additional taxes or charges.
 
 # Payment
 Payment details will be provided by the SLT-MOBITEL Leisureville reservations office when confirming your booking. Contact them at 0112021340 (weekdays, 9 AM – 5 PM).
@@ -14,7 +14,7 @@ Payment details will be provided by the SLT-MOBITEL Leisureville reservations of
 Free cancellation is available up to 7 days before arrival. Cancellations made within 7 days of arrival, or no-shows, are charged one night per booked room. During peak season (December 20 – January 7), cancellations within 14 days are non-refundable.
 
 # Maximum guests
-The bungalow accommodates up to 12 guests across the 3 bedrooms: Master Bedroom (up to 4), Bedroom 2 (up to 4), and Bedroom 3 (up to 4). Extra guests cannot be accommodated.
+The bungalow accommodates up to 8 guests across the 2 bedrooms: Bedroom 2 (up to 4) and Bedroom 3 (up to 4). Extra guests cannot be accommodated.
 
 # Wi-Fi and connectivity
 Free high-speed Wi-Fi is available throughout the bungalow. Sri Lanka's mobile network (SLT-MOBITEL) has good coverage in the Sigiriya area.

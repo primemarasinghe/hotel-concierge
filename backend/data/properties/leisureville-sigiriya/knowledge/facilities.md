@@ -1,5 +1,5 @@
 # Accommodation
-Leisureville Sigiriya is a fully air-conditioned holiday bungalow with 3 bedrooms that can accommodate up to 12 guests. The Master Bedroom has a king bed with an en-suite bathroom. Bedroom 2 and Bedroom 3 each have two twin beds with access to a shared bathroom. All bedrooms have Wi-Fi and ceiling fans.
+Leisureville Sigiriya is a fully air-conditioned holiday bungalow with 2 bedrooms that can accommodate up to 8 guests. Bedroom 2 and Bedroom 3 each have two twin beds with an attached bathroom. All bedrooms have Wi-Fi and ceiling fans.
 
 # Common areas
 The bungalow has a spacious covered veranda, a living and dining area, and a tropical garden. Guests can relax outdoors with views of the surrounding paddy fields. Free high-speed Wi-Fi is available throughout the property.
