@@ -2477,6 +2477,7 @@ const EMPTY_ROOM = {
 
 function RoomForm({ initial, onSave, onCancel, saving, currency }) {
   const [f, setF] = useState(initial);
+  const [imgOk, setImgOk] = useState(!!initial.image_url);
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
   return (
     <form className="room-form" onSubmit={e => { e.preventDefault(); onSave(f); }}>
@@ -2539,8 +2540,27 @@ function RoomForm({ initial, onSave, onCancel, saving, currency }) {
       <div className="adm-field">
         <label htmlFor="rf-img">Image URL</label>
         <input id="rf-img" type="url" placeholder="https://…"
-          value={f.image_url} onChange={e => set("image_url", e.target.value)} />
-        <span className="adm-field-hint">Shown on the demo page. Use an Unsplash or similar public image URL.</span>
+          value={f.image_url}
+          onChange={e => { set("image_url", e.target.value); setImgOk(false); }} />
+        <span className="adm-field-hint">Paste any public image URL — shown on the guest-facing rooms page.</span>
+        {f.image_url && (
+          <div className="room-img-preview">
+            {imgOk ? (
+              <img
+                src={f.image_url}
+                alt="Room preview"
+                className="room-img-preview-img"
+                onError={() => setImgOk(false)}
+              />
+            ) : (
+              <div className="room-img-preview-error">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+                Image could not be loaded — check the URL.
+                <button type="button" className="adm-btn adm-btn-ghost-sm" onClick={() => setImgOk(true)}>Retry</button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div className="kb-form-actions">
         <button type="submit" className="adm-btn adm-btn-primary" disabled={saving}>

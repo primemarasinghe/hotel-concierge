@@ -1059,8 +1059,11 @@ def admin_rooms(prop: Property = Depends(get_property), db: Session = Depends(ge
 
 @app.post("/api/admin/{slug}/rooms", dependencies=[admin])
 def admin_create_room(body: RoomTypeIn, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
+    code = body.code.strip().upper()
+    if db.scalar(select(RoomType).where(RoomType.property_id == prop.id, RoomType.code == code)):
+        raise HTTPException(409, f"Room code '{code}' already exists for this property")
     r = RoomType(
-        property_id=prop.id, code=body.code.strip().upper(),
+        property_id=prop.id, code=code,
         name=body.name, description=body.description, beds=body.beds,
         size_sqm=body.size_sqm, max_adults=body.max_adults,
         max_children=body.max_children, amenities=body.amenities,
@@ -1078,7 +1081,13 @@ def admin_update_room(room_id: int, body: RoomTypeIn, prop: Property = Depends(g
     r = db.scalar(select(RoomType).where(RoomType.id == room_id, RoomType.property_id == prop.id))
     if not r:
         raise HTTPException(404, "Room type not found")
-    r.code = body.code.strip().upper()
+    code = body.code.strip().upper()
+    conflict = db.scalar(select(RoomType).where(
+        RoomType.property_id == prop.id, RoomType.code == code, RoomType.id != room_id
+    ))
+    if conflict:
+        raise HTTPException(409, f"Room code '{code}' is already used by another room type")
+    r.code = code
     r.name = body.name
     r.description = body.description
     r.beds = body.beds
