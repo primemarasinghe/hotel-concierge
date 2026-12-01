@@ -192,8 +192,8 @@ export default async function HomePage() {
 
             <p style={{ fontSize: 'clamp(0.95rem, 2vw, 1.1rem)', color: 'rgba(255,255,255,0.8)', lineHeight: 1.75, margin: '0 0 36px', maxWidth: 500 }}>
               A boutique holiday bungalow in Kimbissa — 5 minutes from Sri Lanka's
-              iconic Sigiriya Rock Fortress. Three rooms, attached bathrooms, and
-              genuine village hospitality.
+              iconic Sigiriya Rock Fortress. Three rooms, a fully equipped
+              self-catering kitchen, and genuine village hospitality.
             </p>
 
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 56 }}>
@@ -206,7 +206,7 @@ export default async function HomePage() {
             <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap' }}>
               {[
                 { num: '3', label: 'Private Rooms' },
-                { num: 'LKR 6,900', label: 'Per night from' },
+                { num: 'LKR 10,000', label: 'Per night from' },
                 { num: '5 min', label: 'To Sigiriya Rock' },
               ].map(({ num, label }) => (
                 <div key={label} style={{ borderLeft: '2px solid rgba(212,168,67,0.4)', paddingLeft: 16 }}>
@@ -238,9 +238,9 @@ export default async function HomePage() {
               genuine Sri Lankan hospitality in a quiet village setting.
             </p>
             <p style={{ fontSize: '1rem', lineHeight: 1.85, color: '#6B5544', margin: '0 0 32px' }}>
-              Three spacious rooms, each with a private attached bathroom, looked after
-              by a friendly in-house caretaker who can arrange home-cooked Sri Lankan
-              meals. Small shops and essentials are just minutes away.
+              Three spacious rooms, a fully equipped self-catering kitchen, and a
+              friendly in-house caretaker to assist with anything you need.
+              Small shops and essentials are just minutes away.
             </p>
             <Link href="/experiences" className="btn-outline-dark">
               Explore Experiences →
@@ -268,8 +268,8 @@ export default async function HomePage() {
                 ),
               },
               {
-                title: 'Home-cooked meals',
-                desc: 'Friendly caretaker can prepare tasty authentic Sri Lankan food',
+                title: 'Self-catering Kitchen',
+                desc: 'Fully equipped kitchen for self-catering. A local cook can be arranged on request through the caretaker.',
                 icon: (
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
@@ -277,8 +277,8 @@ export default async function HomePage() {
                 ),
               },
               {
-                title: 'Attached bathrooms',
-                desc: 'All 3 rooms have private en-suite bathrooms with hot water',
+                title: 'Bathrooms',
+                desc: 'Master Bedroom has a private en-suite bathroom. Bedrooms 2 & 3 share a well-appointed bathroom with hot water.',
                 icon: (
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 12h16a1 1 0 0 1 1 1v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2h3v2.25"/>
@@ -377,8 +377,8 @@ export default async function HomePage() {
                 ),
               },
               {
-                title: 'Private Attached Bathrooms',
-                desc: 'Every room has its own en-suite bathroom with hot water — no sharing, full privacy for each group.',
+                title: 'Bathrooms with Hot Water',
+                desc: 'Master Bedroom has a private en-suite bathroom. Bedrooms 2 & 3 share a well-appointed bathroom — hot water throughout.',
                 icon: (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 12h16a1 1 0 0 1 1 1v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2h3v2.25"/>
@@ -396,7 +396,7 @@ export default async function HomePage() {
               },
               {
                 title: 'On-site Caretaker',
-                desc: 'Susantha, our resident caretaker, is always on hand for meals, local tips, transport arrangements, and anything you need.',
+                desc: 'Susantha, our resident caretaker, is always on hand for local tips, transport arrangements, and anything you need during your stay.',
                 icon: (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
