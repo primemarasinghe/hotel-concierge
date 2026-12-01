@@ -3204,174 +3204,6 @@ function Embed({ a, slug }) {
   );
 }
 
-// ── Experiences tab ───────────────────────────────────────────────────────────
-const EXP_EMPTY = { name: "", category: "", description: "", duration: "", price: "", tags: "", family_friendly: true };
-const EXP_CATEGORIES = ["adventure", "cultural", "culinary", "wellness", "nature", "water sports", "sightseeing", "family"];
-const EXP_CAT_COLORS = { adventure:"#c66b00", cultural:"#7c3aed", culinary:"#c2410c", wellness:"#0d9488", nature:"#15803d", "water sports":"#1d4ed8", sightseeing:"#0369a1", family:"#be185d" };
-function expCatColor(cat) { return EXP_CAT_COLORS[cat] || "#555"; }
-
-function Experiences({ a, slug, currency, toast }) {
-  const [list,    setList]    = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding,  setAdding]  = useState(false);
-  const [editId,  setEditId]  = useState(null);
-  const [form,    setForm]    = useState(EXP_EMPTY);
-  const [busy,    setBusy]    = useState(false);
-
-  const load = () => {
-    setLoading(true);
-    a.experiences(slug).then(d => { setList(d); setLoading(false); }).catch(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, [slug]);
-
-  function startAdd()   { setAdding(true);  setEditId(null); setForm(EXP_EMPTY); }
-  function startEdit(e) { setEditId(e.id);  setAdding(false); setForm({ name: e.name, category: e.category, description: e.description, duration: e.duration, price: e.price ?? "", tags: (e.tags || []).join(", "), family_friendly: e.family_friendly }); }
-  function cancelForm() { setAdding(false); setEditId(null); setForm(EXP_EMPTY); }
-
-  async function save() {
-    if (!form.name.trim() || !form.category.trim() || !form.description.trim() || !form.duration.trim()) return;
-    setBusy(true);
-    try {
-      const body = {
-        name: form.name.trim(),
-        category: form.category.trim(),
-        description: form.description.trim(),
-        duration: form.duration.trim(),
-        price: form.price !== "" && form.price !== null ? parseFloat(form.price) : null,
-        tags: form.tags.split(",").map(t => t.trim()).filter(Boolean),
-        family_friendly: form.family_friendly,
-      };
-      if (editId) {
-        await a.updateExperience(slug, editId, body);
-        toast.success("Experience updated");
-      } else {
-        await a.createExperience(slug, body);
-        toast.success("Experience added");
-      }
-      cancelForm(); load();
-    } catch (err) { toast.error(err.message || "Save failed"); }
-    finally { setBusy(false); }
-  }
-
-  async function del(id) {
-    if (!confirm("Delete this experience?")) return;
-    try { await a.deleteExperience(slug, id); toast.success("Deleted"); load(); }
-    catch (err) { toast.error(err.message || "Error"); }
-  }
-
-  function ExpForm({ isEdit = false }) {
-    return (
-      <div className="sn-form">
-        <div className="tro-form-grid">
-          <div className="adm-field tro-field-full">
-            <label className="adm-label">Experience Name</label>
-            <input className="adm-input" placeholder="e.g. Sunrise Safari at Minneriya"
-              value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Category</label>
-            <input className="adm-input" list="exp-categories" placeholder="e.g. adventure"
-              value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} />
-            <datalist id="exp-categories">{EXP_CATEGORIES.map(c => <option key={c} value={c}/>)}</datalist>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Duration</label>
-            <input className="adm-input" placeholder="e.g. 3 hours, Half day"
-              value={form.duration} onChange={e => setForm(f => ({ ...f, duration: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Price per person ({currency}) — leave blank if free / on request</label>
-            <input className="adm-input" type="number" min="0" step="0.01" placeholder="Leave blank = free / on request"
-              value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} />
-          </div>
-          <div className="adm-field tro-field-full">
-            <label className="adm-label">Description</label>
-            <textarea className="adm-input" rows={3} placeholder="Describe the experience for guests…"
-              value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-          </div>
-          <div className="adm-field tro-field-full">
-            <label className="adm-label">Tags (comma-separated)</label>
-            <input className="adm-input" placeholder="e.g. wildlife, jeep, early morning"
-              value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">Family Friendly</label>
-            <label className="exp-toggle">
-              <input type="checkbox" checked={form.family_friendly}
-                onChange={e => setForm(f => ({ ...f, family_friendly: e.target.checked }))} />
-              <span>{form.family_friendly ? "Yes — suitable for children" : "No — adults only"}</span>
-            </label>
-          </div>
-        </div>
-        <div className="sn-form-actions">
-          <button className="adm-btn adm-btn-primary" onClick={save}
-            disabled={busy || !form.name.trim() || !form.category.trim() || !form.description.trim() || !form.duration.trim()}>
-            {busy ? "Saving…" : isEdit ? "Update Experience" : "Add Experience"}
-          </button>
-          <button className="adm-btn" onClick={cancelForm}>Cancel</button>
-        </div>
-      </div>
-    );
-  }
-
-  const formOpen = adding || editId !== null;
-
-  return (
-    <div className="sn-wrap">
-      <div className="adm-section-head">
-        <div>
-          <h2 className="adm-section-title">Experiences</h2>
-          <p className="adm-section-sub">Activities and experiences the AI concierge recommends to guests.</p>
-        </div>
-        {!formOpen && <button className="adm-btn adm-btn-primary" onClick={startAdd}>+ Add Experience</button>}
-      </div>
-
-      {adding && <ExpForm />}
-
-      {loading ? (
-        <div className="adm-loading">Loading…</div>
-      ) : list.length === 0 && !adding ? (
-        <div className="adm-empty">No experiences yet. Add activities for the AI to recommend to guests.</div>
-      ) : (
-        <div className="sn-list">
-          {list.map(e => {
-            const color = expCatColor(e.category);
-            return (
-              <div key={e.id} className="sn-card">
-                {editId === e.id ? <ExpForm isEdit /> : (
-                  <div className="sn-card-inner">
-                    <div className="sn-card-left">
-                      <div className="tro-dir-badge" style={{ background: `${color}18`, color }}>{e.category}</div>
-                      <div className="sn-card-info">
-                        <p className="sn-name">{e.name}</p>
-                        <p className="sn-dates tro-meta">
-                          {e.duration}
-                          {e.family_friendly && <span className="exp-family-pill">Family friendly</span>}
-                        </p>
-                        {e.tags.length > 0 && (
-                          <div className="exp-tags">
-                            {e.tags.map(t => <span key={t} className="exp-tag">{t}</span>)}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="sn-card-right">
-                      <span className="sn-meta-pill tro-price">
-                        {e.price != null ? money(e.price, currency) + "/person" : "Free / on request"}
-                      </span>
-                      <button className="adm-btn-sm" onClick={() => startEdit(e)}>Edit</button>
-                      <button className="adm-btn-sm adm-btn-danger" onClick={() => del(e.id)}>Delete</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ── Bookings + Calendar combined view ────────────────────────────────────────
 function BookingsCalendar({ a, slug, toast, onRefresh, initialSearch, onJumpConsumed }) {
@@ -3658,7 +3490,6 @@ const NAV_GROUPS = [
   { label: "Content", items: [
     ["rooms",         "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
     ["blocked",       "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
-["experiences",   "Experiences",   "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"],
     ["kb",            "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
   ]},
   { label: "Settings", items: [
@@ -3825,7 +3656,6 @@ setLastRefresh(Date.now());
         <main className="admin-main" key={slug}>
           {slug && tab === "overview"      && <Overview      a={a} slug={slug} goTo={setTab}/>}
           {slug && tab === "bookings"      && <BookingsCalendar a={a} slug={slug} toast={toast} onRefresh={refreshBadges} initialSearch={bookingJump} onJumpConsumed={() => setBookingJump("")}/>}
-{slug && tab === "experiences"   && <Experiences      a={a} slug={slug} currency={currency} toast={toast}/>}
           {slug && tab === "conversations" && <Conversations    a={a} slug={slug} onChange={refreshBadges} onViewBooking={ref => { setBookingJump(ref); setTab("bookings"); }}/>}
           {slug && tab === "kb"            && <KnowledgeBase    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "rooms"         && <Rooms            a={a} slug={slug} toast={toast} currency={currency}/>}
