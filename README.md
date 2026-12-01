@@ -1,172 +1,228 @@
-# AI Hotel Concierge & Booking Agent
+# AI Hotel Concierge & Booking System
 
-A multi-property AI concierge for hotels, villas, guesthouses, boutique resorts and holiday apartments. Guests chat through an embeddable web widget; staff manage everything from a dashboard.
+A full-stack AI-powered concierge and booking platform for hotels, villas, guesthouses, and holiday apartments. Guests chat through an embeddable widget on the property website; staff manage everything from a warm-themed admin dashboard.
 
-**The agent can:** answer room and policy questions (RAG over each property's docs) · check live availability · quote rates (seasons, weekends, meal plans, service charge, tax) · create, look up, modify and cancel reservations · arrange airport transfers · recommend experiences · validate promo/discount codes · log in-stay service requests · hand off to a human.
+**The AI concierge can:** answer room and policy questions (RAG over each property's knowledge base) · check live availability · quote exact rates (seasons, weekends, meal plans) · create, look up, modify and cancel reservations · arrange airport transfers · recommend nearby experiences · validate promo codes · log in-stay service requests · hand off to a human agent.
 
-**Stack:** React 18 (Vite) · FastAPI · LangChain tool-calling agent · OpenAI (chat + embeddings + Realtime voice) · PostgreSQL + pgvector · Docker Compose · Alembic migrations.
+**Live property:** Leisureville Sigiriya — a holiday bungalow in Kimbissa, Sigiriya, Sri Lanka.
 
-## Quick start (Docker)
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| **Website** | Next.js 14 (App Router) + NextAuth 4 |
+| **Admin panel** | Single-file React component inside Next.js |
+| **AI Agent** | LangChain + OpenAI GPT-4o-mini (tool-calling) |
+| **Knowledge / RAG** | pgvector + OpenAI text-embedding-3-small |
+| **Backend API** | FastAPI + Alembic migrations |
+| **Database** | PostgreSQL 16 + pgvector |
+| **Email** | stdlib smtplib (STARTTLS) via FastAPI BackgroundTasks |
+| **Auth** | Per-property JWT (24 h) + Google OAuth + global admin token |
+| **Deployment** | Docker Compose |
+
+---
+
+## Quick Start (Docker)
 
 ```bash
-cp .env.example .env          # add OPENAI_API_KEY; set ADMIN_TOKEN (≥16 chars) and JWT_SECRET (≥16 chars)
-docker compose run --rm backend python -m app.seed --reset --demo
-DOCKER_BUILDKIT=0 docker compose up
+cp .env.example .env
+# Set: OPENAI_API_KEY, ADMIN_TOKEN (≥16 chars), JWT_SECRET (≥16 chars)
+# Set: GOOGLE_CLIENT_ID (optional — enables Google sign-in on admin panel)
+
+docker compose up --build
 ```
 
-> **Note:** `DOCKER_BUILDKIT=0` is required for all Docker builds in this project.
+| Service | URL |
+|---|---|
+| **Property website** | http://localhost:3001 |
+| **Admin dashboard** | http://localhost:3001/admin |
+| **Backend API + docs** | http://localhost:8000/docs |
 
-- Guest demo site with widget: http://localhost:8080
-- Staff dashboard: http://localhost:8080/admin (token = `ADMIN_TOKEN`)
-- API docs: http://localhost:8000/docs
+> The backend seeds the database on every start (`app.seed`). Seeding is idempotent — room types and transfers upsert by code/route so existing bookings are never affected.
 
-One property is seeded: **Kandy Hills Boutique Hotel** (LKR, 4 room types — Deluxe Garden, Superior Lake View, Family Suite, Heritage Suite) plus sample bookings, service requests, promo codes, and experiences so the dashboard isn't empty.
+---
 
-## Local development (Mac, no Docker for app code)
-
-```bash
-docker compose up -d db                      # just Postgres + pgvector
-cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m app.seed --reset --demo
-uvicorn app.main:app --reload                # :8000
-
-cd ../frontend && npm install && npm run dev # :5173, proxies /api to :8000
-```
-
-Without `OPENAI_API_KEY` the seed falls back to a deterministic offline embedder, and `/chat` returns 503. Everything else (dashboard, tests) works.
-
-## Security requirements
-
-The backend **refuses to start** if either secret is weak or unset:
-
-| Variable | Minimum | Description |
-|---|---|---|
-| `ADMIN_TOKEN` | 16 characters | Staff dashboard master token |
-| `JWT_SECRET` | 16 characters | Signs per-property login JWTs |
-
-Weak values (`change-me`, `secret`, `password`, `admin`, blank, or anything under 16 chars) cause a startup error. Set both in `.env` before the first run.
-
-## How it works
+## Project Structure
 
 ```
-Widget (React / SSE streaming)
-   │  POST /api/properties/{slug}/chat/stream  {session_id, message, lang}
+hotel-concierge/
+├── backend/
+│   ├── app/
+│   │   ├── main.py          # All FastAPI routes (~2400 lines)
+│   │   ├── agent.py         # ConciergeAgent — LangChain tool-calling loop
+│   │   ├── services.py      # Availability, pricing, booking logic
+│   │   ├── email_service.py # Guest + staff email templates
+│   │   ├── rag.py           # pgvector indexing + similarity search
+│   │   ├── models.py        # SQLAlchemy ORM models
+│   │   ├── config.py        # Pydantic settings (reads .env)
+│   │   └── seed.py          # Idempotent DB seeder from data/
+│   ├── data/properties/
+│   │   └── leisureville-sigiriya/
+│   │       ├── property.json        # Rooms, seasons, transfers, experiences
+│   │       └── knowledge/*.md       # FAQ, facilities, location — fed into RAG
+│   ├── alembic/versions/    # DB migrations (auto-applied on startup)
+│   └── tests/               # pytest — pricing, availability, booking, RAG
+│
+├── website/
+│   ├── app/                 # Next.js App Router pages
+│   │   ├── page.jsx         # Homepage
+│   │   ├── rooms/           # Rooms listing
+│   │   ├── experiences/     # Nearby attractions
+│   │   ├── location/        # Getting here
+│   │   ├── book/            # AI concierge booking page (requires login)
+│   │   ├── my-booking/      # Guest booking lookup
+│   │   └── admin/           # Admin dashboard (requires auth)
+│   ├── components/
+│   │   ├── AdminPanel.jsx   # Full admin dashboard
+│   │   ├── ChatWidget.jsx   # Floating chat button + panel
+│   │   ├── ChatPanel.jsx    # SSE streaming chat UI
+│   │   └── VoiceAgent.jsx   # Voice concierge (WebSocket)
+│   └── lib/
+│       ├── admin-api.js     # Admin API client
+│       └── experiences-data.js  # Static nearby attractions
+│
+└── docker-compose.yml
+```
+
+---
+
+## How It Works
+
+```
+Guest types a message
+   │
    ▼
-FastAPI ── ConciergeAgent (LangChain, tools bound to ONE property)
-              │ list_room_types        search_knowledge  ──► pgvector
-              │ check_availability     get_quote
-              │ create/lookup/modify/cancel_reservation
-              │ validate_promo_code    log_service_request
-              │ list_transfer_options  book_transfer
-              │ recommend_experiences  request_human
+ChatPanel.jsx  →  POST /api/properties/{slug}/chat/stream  (SSE)
+   │
+   ▼
+FastAPI  →  ConciergeAgent (LangChain, tools scoped to ONE property)
+              │
+              ├── check_availability      list_transfer_options
+              ├── get_quote               book_transfer
+              ├── create_reservation      log_service_request
+              ├── lookup_reservation      search_knowledge ──► pgvector
+              ├── modify_reservation      request_human
+              ├── cancel_reservation      request_guest_details
+              └── prefill_guest_details
+              │
               ▼
-          services.py  (pure Python: availability, pricing, locking)
+          services.py  (availability check, pricing, booking lock)
+              │
               ▼
           PostgreSQL
 ```
 
-**Voice concierge** — a separate WebSocket endpoint (`/api/properties/{slug}/voice`) bridges the browser to the OpenAI Realtime API (`gpt-realtime` model). The same tools and property context apply.
+**Key design decisions:**
+- **The LLM never calculates prices or decides availability.** It only relays what `services.py` returns — no hallucinated rates or phantom rooms.
+- **Prices are exact.** No taxes or service charges added on top of the room rate.
+- **Write actions require consent.** Bookings, modifications, cancellations, and transfers require `guest_confirmed=true`; the tool refuses otherwise.
+- **No overbooking.** A PostgreSQL advisory lock (`pg_advisory_xact_lock`) is acquired per room type inside each booking transaction.
+- **New bookings are `pending`.** Staff confirm in the admin dashboard. The agent never accepts payment details.
+- **Booking window.** The online system accepts reservations for stays beginning within the next 14 days only.
+- **Tenant isolation.** Every query filters by `property_id`; knowledge search is scoped per property.
+- **Rate limiting.** Per-session and per-IP token-bucket limits on `/chat`; login limited to 5 attempts / 15 min per IP.
 
-Design decisions worth knowing:
+---
 
-- **The LLM never calculates a price or decides availability.** It only relays what `services.py` returns, so it can't hallucinate a rate or a free room.
-- **Write actions need explicit consent.** Booking, modifying, cancelling, and transfers require `guest_confirmed=true`; the tool refuses otherwise.
-- **No overbooking.** A PostgreSQL advisory lock (`pg_advisory_xact_lock`) is acquired per room type inside each booking transaction, replacing the earlier `SELECT … FOR UPDATE`. Advisory locks are released automatically on commit/rollback and work correctly under concurrent requests.
-- **Identity check.** Viewing or changing a booking needs reference **and** the email on it.
-- **New bookings are `pending`.** Staff confirm in the dashboard. The agent never accepts card details.
-- **Tenant isolation.** Every request is scoped to one property; knowledge search and all DB queries filter by `property_id`.
-- **Session IDs are enforced.** Chat `session_id` must be at least 32 characters — short or guessable IDs are rejected.
-- **Rate limiting.** Login attempts are limited to 5 per 15 minutes per IP. The rate limiter reads only `X-Real-IP` (set by nginx); `X-Forwarded-For` is ignored to prevent header spoofing.
-- **Promo codes.** Discounts (percentage or fixed) are applied to the subtotal before service charge and tax, validated for expiry, usage limits, and minimum nights.
-- **Service requests.** The agent logs in-stay requests (housekeeping, room service, maintenance, late checkout, etc.) immediately without asking the guest to confirm first.
+## Security Requirements
 
-## Database migrations (Alembic)
+The backend **refuses to start** with weak secrets:
 
-Migrations run automatically on every startup via `init_db()`. The initial migration (`0001_initial_schema`) is safe on both fresh and existing databases — it uses `CREATE TABLE IF NOT EXISTS` for new tables and `ADD COLUMN IF NOT EXISTS` for columns that may be missing on live deployments.
+| Variable | Minimum | Description |
+|---|---|---|
+| `ADMIN_TOKEN` | 16 characters | Super-admin master token |
+| `JWT_SECRET` | 16 characters | Signs per-property login JWTs |
 
-To create a new migration after a model change:
+---
+
+## Admin Dashboard
+
+Access at `/admin`. Supports Google OAuth (`GOOGLE_CLIENT_ID`) or email + password per property.
+
+| Tab | What it does |
+|---|---|
+| **Overview** | Today's arrivals / departures / in-house · Revenue MTD · ADR · RevPAR · Occupancy % · 14-day revenue forecast · Pending bookings alert |
+| **Bookings** | Full bookings list with status filter, search, date range · Confirm / cancel · Resend confirmation email |
+| **Transfers** | Airport transfer requests · Confirm / cancel |
+| **Calendar** | Month grid with occupancy bars · Day detail panel (arrivals, in-house, departures) |
+| **Conversations** | Chat transcripts with handoff flag · Mark resolved |
+| **Knowledge Base** | Upload markdown docs · Create / edit / delete KB chunks · Re-indexed automatically on backend restart |
+| **Rooms** | Room type CRUD — name, rate, inventory, amenities, image |
+| **Seasons** | Date-range pricing seasons with rate multipliers and min-night rules |
+| **Analytics** | Total revenue hero · KPI cards (lead time, avg stay, cancellation rate) · 12-month revenue trend · 6-month occupancy · Booking sources · Lead-time distribution · Room performance |
+| **Experiences** | Nearby attractions CRUD — category, description, price, tags, family-friendly |
+| **Promo Codes** | Percentage or fixed-amount discount codes · Expiry, min nights, max uses |
+| **Transfer Options** | Vehicle options (route, vehicle type, capacity, price, duration) |
+| **Blocked Dates** | Manual blocks + SLT sync · Prevents availability on blocked nights |
+| **Service Requests** | In-stay guest requests · Status management (open → in progress → done) |
+| **Emails** | Manually trigger pre-arrival batch or review request batch |
+| **Settings** | AI assistant name, tone, greeting, suggestions · Check-in/out times, meal plans, cancellation policy, weekend uplift · Credentials |
+
+---
+
+## Automated Emails
+
+The backend runs an hourly background task that dispatches:
+
+| Trigger | Timing | Recipient |
+|---|---|---|
+| **Booking received** | Immediately after booking | Guest — pending confirmation notice |
+| **Booking confirmed** | When staff confirm | Guest — confirmation with details |
+| **Booking cancelled** | When staff cancel | Guest — cancellation notice |
+| **Pre-arrival** | ~48 h before check-in | Guest — reminder + directions CTA |
+| **Review request** | After checkout (within 30 days) | Guest — link to review page |
+| **New booking alert** | Immediately | Staff (`STAFF_EMAIL`) |
+
+All emails are silent no-ops when `SMTP_HOST` is not configured.
+
+---
+
+## Adding a Property
+
+1. Create `backend/data/properties/<slug>/property.json` — see `leisureville-sigiriya/property.json` for the full schema.
+2. Add `backend/data/properties/<slug>/knowledge/*.md` — FAQs, policies, facilities.
+3. Restart the backend. Seeding is idempotent.
+
+Key `property.json` fields: `slug`, `name`, `kind`, `currency`, `timezone`, `check_in_time`, `check_out_time`, `weekend_uplift_pct`, `weekend_days` (0=Mon … 6=Sun), `meal_plans`, `free_cancellation_days`, `max_stay_nights`, `max_advance_days`, `assistant_name`, `tone`, `contact.phone`, `contact.email`, `contact.accent` (widget colour), `contact.review_url`.
+
+---
+
+## Database Migrations
+
+Migrations run automatically on startup via `init_db()`.
+
+```bash
+# After a model change:
+cd backend
+alembic revision --autogenerate -m "describe the change"
+# Applied automatically on next restart
+```
+
+---
+
+## Running Tests
 
 ```bash
 cd backend
-alembic revision --autogenerate -m "describe the change"
-# migrations are applied automatically on next startup
+DATABASE_URL=postgresql+psycopg://hotel:hotel@localhost:5432/hotel_test pytest -q
 ```
 
-## Per-property JWT authentication
+Tests reset the target database on each run — point them at a separate one. Coverage includes: pricing maths, seasonal rates, min-stay rules, overbooking protection, occupancy calculations, modify/cancel flows, transfer validation, RAG tenant isolation, the booking confirmation guard, and the full chat + admin API.
 
-Each property has its own login:
+---
 
-```bash
-POST /api/auth/{slug}/login
-{"email": "admin@yourproperty.com", "password": "YourPassword"}
-# → {"access_token": "...", "token_type": "bearer"}
-```
-
-Use the returned JWT as `Authorization: Bearer <token>` for all admin endpoints. The global `X-Admin-Token` header also works for super-admin access.
-
-## Admin dashboard tabs
-
-| Tab | What it shows |
-|---|---|
-| **Today (Overview)** | Arrivals / departures / in-house count today · Pending bookings · Revenue MTD · ADR · RevPAR · Occupancy % · 6-month revenue trend chart · Open service requests badge |
-| **Bookings** | All bookings with status filter · Confirm / cancel actions · Pre-arrival email send button · Review email indicator |
-| **Transfers** | Airport transfer requests · Confirm / cancel |
-| **Conversations** | Chat transcripts with handoff flag · Mark resolved |
-| **Promo Codes** | Create percentage or fixed-amount codes · Set expiry, min nights, max uses · Pause / activate |
-| **Experiences** | Add and manage experiences the agent recommends to guests · Category, description, duration, price, tags, family-friendly flag |
-| **Requests** | In-stay service requests from guests · Filter by open / in progress / done · Update status |
-| **Calendar** | Month grid with per-day occupancy fill bars and arrival counts · Click any day for a detail panel listing arrivals, in-house, and departures |
-| **Rooms** | Room type editor — base rate, inventory, weekend uplift |
-| **Seasons** | Date-range pricing seasons with rate multipliers and min-night rules |
-| **Knowledge Base** | Upload or write knowledge documents (FAQs, policies) — embedded into pgvector for RAG |
-| **Analytics** | KPIs (ADR, RevPAR, occupancy) · 12-month revenue chart · 6-month occupancy · Revenue by source / room type · Lead-time buckets — all computed via SQL aggregations |
-| **Settings** | SMTP / email config, property details, credentials |
-
-## Analytics
-
-All analytics are computed with SQL aggregations — no Python loops over unbounded booking lists. The 6-month occupancy loads only bookings that overlap the target window, keeping memory bounded even on large datasets.
-
-## Automated emails
-
-Background tasks run on startup (every hour):
-
-- **Pre-arrival email** — sent to confirmed guests arriving in the next 1–2 days (check-in details, welcome message)
-- **Post-stay review request** — sent to confirmed guests who checked out in the last 30 days (links to the property's Google review page)
-- **New booking alert** — sent to staff email on every new booking (runs in a background task, never blocks the API response)
-
-All can also be triggered manually from the admin dashboard.
-
-## Adding a property
-
-Create `backend/data/properties/<slug>/`:
-
-```
-property.json        # property settings, room_types, seasons, transfers, experiences
-knowledge/*.md       # FAQs, policies, facilities — split on headings and embedded
-```
-
-Then `python -m app.seed` (or restart the backend container). Seeding is idempotent: room types and transfers upsert by code/route so existing bookings keep working.
-
-Key `property.json` settings: `kind` (hotel / villa / guesthouse / …), `currency`, `timezone` (IANA, e.g. `Asia/Colombo`), `tax_pct`, `service_charge_pct`, `weekend_uplift_pct`, `weekend_days` (0=Mon … 6=Sun), `meal_plans`, `free_cancellation_days`, `assistant_name`, `tone`, `contact.accent` (widget colour), `contact.review_url` (post-stay review link). Overlapping seasons take the higher multiplier, and a season's `min_nights` is enforced.
-
-## Embedding on a hotel website
-
-```html
-<script src="https://YOUR-HOST/embed.js" data-property="kandy-hills" data-accent="#2f5d3a" defer></script>
-```
-
-Set `CORS_ORIGINS` to the hotel's domain in production.
-
-## Environment variables
+## Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
+| `OPENAI_API_KEY` | Yes | GPT-4o-mini chat + embeddings |
+| `ADMIN_TOKEN` | Yes | ≥16 chars — super-admin token |
+| `JWT_SECRET` | Yes | ≥16 chars — signs property JWTs |
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `OPENAI_API_KEY` | Yes | Chat, embeddings, voice realtime |
-| `ADMIN_TOKEN` | Yes | ≥16 chars — staff dashboard master token |
-| `JWT_SECRET` | Yes | ≥16 chars — signs per-property login tokens |
+| `GOOGLE_CLIENT_ID` | No | Enables Google sign-in on admin panel |
+| `ALLOWED_ADMIN_EMAILS` | No | Comma-separated emails allowed via Google OAuth |
 | `SMTP_HOST` | No | Leave empty to disable all email |
 | `SMTP_PORT` | No | Default 587 (STARTTLS) |
 | `SMTP_USER` | No | SMTP login |
@@ -174,23 +230,4 @@ Set `CORS_ORIGINS` to the hotel's domain in production.
 | `EMAIL_FROM` | No | Sender address (falls back to `SMTP_USER`) |
 | `STAFF_EMAIL` | No | Where new-booking alerts are sent |
 | `CORS_ORIGINS` | No | Comma-separated origins; default `*` |
-
-## Tests
-
-```bash
-cd backend && DATABASE_URL=postgresql+psycopg://hotel:hotel@localhost:5432/hotel_test pytest -q
-```
-
-Tests reset the target database, so point them at a separate one. They cover pricing maths, seasons and min-stay, overbooking (advisory lock), occupancy rules, modify/cancel, transfer validation, recommendations, RAG tenant isolation, the confirmation guard, and the chat + admin API end to end (with a scripted LLM).
-
-## What's next
-
-- **B6** — KB file upload: stream body to avoid RAM spike on large files (15 min)
-- **D2** — JWT refresh endpoint so tabs don't silently 401 after 24-hr inactivity (1 hr)
-- **D3** — Bookings search / filter by guest name or date range (2 hrs)
-- **D6** — Link conversations to the booking they created (2 hrs)
-- **D7** — Staff assignment + notes on service requests (2 hrs)
-- **D9** — Bookings list pagination (currently hard-capped at 500) (1 hr)
-- Payment gateway (Stripe / PayHere) — commercial blocker (1–2 weeks)
-- Per-property email From address (2 hrs)
-- Analytics date range filter (3 hrs)
+| `HISTORY_TURNS` | No | Past messages fed to agent; default 20 |
