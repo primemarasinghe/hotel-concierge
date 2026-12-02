@@ -651,28 +651,6 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
 
   return (
     <>
-      {(filter === "pending" || filter === "") && pending.length > 0 && (
-        <div className="bac-section">
-          <h3 className="bac-section-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM12 8v4M12 16h.01"/>
-            </svg>
-            {pending.length} booking{pending.length !== 1 ? "s" : ""} need{pending.length === 1 ? "s" : ""} your confirmation
-          </h3>
-          <div className="bac-grid">
-            {pending.map(b => (
-              <BookingActionCard
-                key={b.reference}
-                b={b}
-                onConfirm={() => setStatus(b.reference, "confirmed")}
-                onCancel={()  => setStatus(b.reference, "cancelled")}
-                onResend={()  => resend(b.reference)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="adm-toolbar">
         <div className="seg" role="tablist" aria-label="Filter bookings">
           {[["pending", "Pending"], ["confirmed", "Confirmed"], ["cancelled", "Cancelled"], ["", "All"]].map(([v, l]) => (
@@ -1120,22 +1098,38 @@ function CalendarView({ a, slug }) {
 
   if (!data) return <div className="adm-loading">Loading calendar…</div>;
 
+  const OCC_LEGEND = [
+    { level: "empty", label: "Empty",   color: "#E8ECF0" },
+    { level: "low",   label: "Low",     color: "#BBF7D0" },
+    { level: "mid",   label: "Mid",     color: "#FDE68A" },
+    { level: "high",  label: "High",    color: "#FED7AA" },
+    { level: "full",  label: "Full",    color: "#FECACA" },
+  ];
+
   return (
     <div className="cal-wrap">
       <div className="cal-layout">
 
-        {/* ── Left panel: compact calendar card ── */}
+        {/* ── Left panel: calendar ── */}
         <div className="cal-panel-left">
+
+          {/* Nav header */}
           <div className="cal-nav">
             <button className="cal-nav-btn" onClick={prevMonth} aria-label="Previous month">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
             </button>
-            <h3 className="cal-title">{MONTH_NAMES[month - 1]} {year}</h3>
+            <div className="cal-nav-center">
+              <h3 className="cal-title">{MONTH_NAMES[month - 1]} {year}</h3>
+              {!isThisMonth && (
+                <button className="cal-today-chip" onClick={goToday}>Today</button>
+              )}
+            </div>
             <button className="cal-nav-btn" onClick={nextMonth} aria-label="Next month">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
             </button>
           </div>
 
+          {/* Calendar grid */}
           <div className="cal-grid">
             {WEEK_DAYS.map(d => <div key={d} className="cal-weekday">{d}</div>)}
             {Array.from({ length: firstDow }, (_, i) => <div key={`e${i}`} className="cal-day cal-day-empty" />)}
@@ -1157,27 +1151,25 @@ function CalendarView({ a, slug }) {
                 >
                   {data.total_units > 0 && <div className="cal-occ-fill" style={{ height: `${occPct}%` }} />}
                   <span className="cal-day-num">{num}</span>
-                  {day.arrivals?.length > 0 && <span className="cal-arrival-badge">{day.arrivals.length}</span>}
-                  <span className="cal-occ-txt">{day.occupied}/{data.total_units}</span>
+                  {day.arrivals?.length > 0 && (
+                    <span className="cal-arrival-dot" aria-hidden="true" />
+                  )}
+                  {data.total_units > 0 && (
+                    <span className="cal-occ-txt">{day.occupied}/{data.total_units}</span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          <div className="cal-panel-footer">
-            {!isThisMonth && (
-              <button className="cal-today-btn" onClick={goToday}>Today</button>
-            )}
-            {rtIndex.length > 0 && (
-              <div className="cal-legend">
-                {rtIndex.map((rt, i) => (
-                  <span key={rt.code} className="cal-legend-item">
-                    <span className="cal-legend-dot" style={{ background: RT_COLORS[i % RT_COLORS.length] }} />
-                    {rt.name || rt.code}
-                  </span>
-                ))}
-              </div>
-            )}
+          {/* Occupancy legend */}
+          <div className="cal-legend-row">
+            {OCC_LEGEND.map(({ level, label, color }) => (
+              <span key={level} className="cal-legend-item">
+                <span className="cal-legend-swatch" style={{ background: color }} />
+                {label}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -1185,98 +1177,132 @@ function CalendarView({ a, slug }) {
         <div className="cal-panel-right">
           {!selDay ? (
             <div className="cal-overview">
-              <div className="cal-ov-header">
-                <span className="cal-ov-title">Month Overview</span>
-                <span className="cal-ov-sub">{MONTH_NAMES[month - 1]} {year}</span>
-              </div>
+
+              {/* Month stats row */}
               <div className="cal-ov-stats">
-                <div className="cal-ov-stat cal-ov-stat--blue">
-                  <div className="cal-ov-stat-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+                <div className="cal-ov-stat">
+                  <div className="cal-ov-stat-icon cal-ov-stat-icon--blue">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  </div>
                   <span className="cal-ov-stat-num">{totalArrivals}</span>
                   <span className="cal-ov-stat-lbl">Arrivals</span>
                 </div>
-                <div className="cal-ov-stat cal-ov-stat--red">
-                  <div className="cal-ov-stat-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg></div>
+                <div className="cal-ov-stat">
+                  <div className="cal-ov-stat-icon cal-ov-stat-icon--red">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+                  </div>
                   <span className="cal-ov-stat-num">{totalDepartures}</span>
                   <span className="cal-ov-stat-lbl">Departures</span>
                 </div>
-                <div className="cal-ov-stat cal-ov-stat--green">
-                  <div className="cal-ov-stat-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+                <div className="cal-ov-stat">
+                  <div className="cal-ov-stat-icon cal-ov-stat-icon--green">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                  </div>
                   <span className="cal-ov-stat-num">{avgOcc}%</span>
-                  <span className="cal-ov-stat-lbl">Avg Occupancy</span>
+                  <span className="cal-ov-stat-lbl">Avg Occ.</span>
                 </div>
-                <div className="cal-ov-stat cal-ov-stat--violet">
-                  <div className="cal-ov-stat-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+                <div className="cal-ov-stat">
+                  <div className="cal-ov-stat-icon cal-ov-stat-icon--amber">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  </div>
                   <span className="cal-ov-stat-num">{peakDay ? parseInt(peakDay.date.slice(8), 10) : "—"}</span>
                   <span className="cal-ov-stat-lbl">Peak Day</span>
                 </div>
               </div>
-              {upcoming.length > 0 ? (
-                <div className="cal-upcoming">
-                  <span className="cal-upcoming-title">Upcoming Arrivals</span>
-                  {upcoming.map(d => {
-                    const upDow = new Date(d.date + "T00:00:00").getDay();
-                    const DOW_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-                    return (
-                      <button key={d.date} className="cal-upcoming-row" onClick={() => setSel(d.date)}>
-                        <div className="cal-upcoming-date">
-                          <span className="cal-upcoming-day">{parseInt(d.date.slice(8), 10)}</span>
-                          <span className="cal-upcoming-mon">{DOW_SHORT[upDow]}</span>
-                        </div>
-                        <div className="cal-upcoming-avatars">
-                          {d.arrivals.slice(0, 3).map(b => (
-                            <div key={b.reference} className="cal-upcoming-av" title={b.guest_name}>
-                              {(b.guest_name || "?").charAt(0).toUpperCase()}
-                            </div>
-                          ))}
-                          {d.arrivals.length > 3 && <div className="cal-upcoming-av cal-upcoming-av-more">+{d.arrivals.length - 3}</div>}
-                        </div>
-                        <div className="cal-upcoming-info">
-                          <span className="cal-upcoming-guest">
-                            {d.arrivals.length === 1 ? d.arrivals[0].guest_name : `${d.arrivals.length} guests arriving`}
-                          </span>
-                          {d.arrivals[0]?.room && <span className="cal-upcoming-room">{d.arrivals[0].room}</span>}
-                        </div>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cal-upcoming-chevron" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="cal-ov-empty">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
-                  <span>No upcoming arrivals this month</span>
-                </div>
-              )}
+
+              {/* Upcoming arrivals */}
+              <div className="cal-upcoming">
+                <span className="cal-upcoming-title">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  Upcoming Arrivals
+                </span>
+                {upcoming.length > 0 ? upcoming.map(d => {
+                  const upDow = new Date(d.date + "T00:00:00").getDay();
+                  const DOW_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+                  const MON_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+                  const upMon = parseInt(d.date.slice(5, 7), 10) - 1;
+                  return (
+                    <button key={d.date} className="cal-upcoming-row" onClick={() => setSel(d.date)}>
+                      <div className="cal-upcoming-date">
+                        <span className="cal-upcoming-day">{parseInt(d.date.slice(8), 10)}</span>
+                        <span className="cal-upcoming-mon">{MON_SHORT[upMon]}</span>
+                        <span className="cal-upcoming-dow">{DOW_SHORT[upDow]}</span>
+                      </div>
+                      <div className="cal-upcoming-avatars">
+                        {d.arrivals.slice(0, 3).map(b => (
+                          <div key={b.reference} className="cal-upcoming-av" title={b.guest_name}>
+                            {(b.guest_name || "?").charAt(0).toUpperCase()}
+                          </div>
+                        ))}
+                        {d.arrivals.length > 3 && <div className="cal-upcoming-av cal-upcoming-av-more">+{d.arrivals.length - 3}</div>}
+                      </div>
+                      <div className="cal-upcoming-info">
+                        <span className="cal-upcoming-guest">
+                          {d.arrivals.length === 1 ? d.arrivals[0].guest_name : `${d.arrivals.length} guests arriving`}
+                        </span>
+                        <span className="cal-upcoming-room">
+                          {d.arrivals.length === 1 && d.arrivals[0]?.room ? d.arrivals[0].room : `${d.arrivals.length} check-in${d.arrivals.length !== 1 ? "s" : ""}`}
+                        </span>
+                      </div>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cal-upcoming-chevron" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+                    </button>
+                  );
+                }) : (
+                  <div className="cal-ov-empty">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
+                    <span>No upcoming arrivals this month</span>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="cal-detail">
+              {/* Day header */}
               <div className="cal-detail-head">
                 <div className="cal-detail-date-row">
                   <div className="cal-detail-date-info">
                     <span className="cal-detail-dow">{fmtDate(selDay.date, { weekday: "long" })}</span>
                     <strong className="cal-detail-date-str">{fmtDate(selDay.date, { day: "numeric", month: "long", year: "numeric" })}</strong>
                   </div>
-                  <button className="cal-detail-close" onClick={() => setSel(null)} aria-label="Close">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                  <button className="cal-detail-close" onClick={() => setSel(null)} aria-label="Close day detail">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
                   </button>
                 </div>
-                <div className="cal-detail-occ-hero">
-                  <div className={`cal-detail-occ-pct${selOccPct >= 100 ? " cal-occ-pct-full" : selOccPct >= 80 ? " cal-occ-pct-high" : ""}`}>
-                    {selOccPct}<span>%</span>
-                  </div>
-                  <div className="cal-detail-occ-side">
-                    <span className="cal-detail-occ-rooms">{selDay.occupied} of {data.total_units} rooms occupied</span>
-                    <div className="cal-detail-occ-track">
-                      <div className="cal-detail-occ-fill" style={{ width: `${selOccPct}%` }} />
+
+                {/* Occupancy meter */}
+                {(() => {
+                  const fillColor = selOccPct >= 100
+                    ? "linear-gradient(90deg,#FCA5A5,#EF4444)"
+                    : selOccPct >= 80
+                    ? "linear-gradient(90deg,#FDBA74,#F97316)"
+                    : selOccPct >= 50
+                    ? "linear-gradient(90deg,#FCD34D,#D97706)"
+                    : "linear-gradient(90deg,#6EE7B7,#10B981)";
+                  return (
+                    <div className="cal-occ-meter">
+                      <div className={`cal-occ-meter-pct${selOccPct >= 100 ? " cal-occ-pct-full" : selOccPct >= 80 ? " cal-occ-pct-high" : ""}`}>
+                        {selOccPct}<span>%</span>
+                      </div>
+                      <div className="cal-occ-meter-right">
+                        <div className="cal-occ-meter-label">
+                          <span>{selDay.occupied} of {data.total_units} rooms occupied</span>
+                          <span className={`cal-occ-meter-badge${selOccPct >= 100 ? " occ-full" : selOccPct >= 80 ? " occ-high" : selOccPct >= 50 ? " occ-mid" : selOccPct > 0 ? " occ-low" : ""}`}>
+                            {selOccPct >= 100 ? "Full" : selOccPct >= 80 ? "High" : selOccPct >= 50 ? "Medium" : selOccPct > 0 ? "Low" : "Empty"}
+                          </span>
+                        </div>
+                        <div className="cal-occ-meter-track">
+                          <div className="cal-occ-meter-fill" style={{ width: `${selOccPct}%`, background: fillColor }} />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
+              {/* Room availability */}
               <div className="cal-detail-section">
                 <span className="cal-section-lbl">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                   Room availability
                 </span>
                 {(selDay.room_types || []).map((rt, i) => {
@@ -1303,15 +1329,16 @@ function CalendarView({ a, slug }) {
               {selDay.arrivals?.length > 0 && (
                 <div className="cal-detail-section">
                   <span className="cal-section-lbl cal-section-lbl--in">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                    Check-ins <span className="cal-section-count">{selDay.arrivals.length}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    Check-ins
+                    <span className="cal-section-count">{selDay.arrivals.length}</span>
                   </span>
                   {selDay.arrivals.map(b => (
                     <div key={b.reference} className="cal-booking-row">
-                      <div className="cal-booking-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
+                      <div className="cal-booking-avatar cal-bav--in">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
                       <div className="cal-booking-info">
                         <span className="cal-booking-name">{b.guest_name}</span>
-                        <span className="cal-booking-meta">{b.room}{b.nights ? ` · ${b.nights}n` : ""} · <span className="ref">{b.reference}</span></span>
+                        <span className="cal-booking-meta">{b.room}{b.nights ? ` · ${b.nights} nights` : ""} · <span className="ref">{b.reference}</span></span>
                       </div>
                       <Status value={b.status} />
                     </div>
@@ -1322,12 +1349,13 @@ function CalendarView({ a, slug }) {
               {selDay.inhouse?.length > 0 && (
                 <div className="cal-detail-section">
                   <span className="cal-section-lbl cal-section-lbl--house">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
-                    In house <span className="cal-section-count">{selDay.inhouse.length}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
+                    In House
+                    <span className="cal-section-count">{selDay.inhouse.length}</span>
                   </span>
                   {selDay.inhouse.map(b => (
                     <div key={b.reference} className="cal-booking-row">
-                      <div className="cal-booking-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
+                      <div className="cal-booking-avatar cal-bav--house">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
                       <div className="cal-booking-info">
                         <span className="cal-booking-name">{b.guest_name}</span>
                         <span className="cal-booking-meta">{b.room} · <span className="ref">{b.reference}</span></span>
@@ -1340,12 +1368,13 @@ function CalendarView({ a, slug }) {
               {selDay.departures?.length > 0 && (
                 <div className="cal-detail-section">
                   <span className="cal-section-lbl cal-section-lbl--out">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-                    Check-outs <span className="cal-section-count">{selDay.departures.length}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+                    Check-outs
+                    <span className="cal-section-count">{selDay.departures.length}</span>
                   </span>
                   {selDay.departures.map(b => (
                     <div key={b.reference} className="cal-booking-row">
-                      <div className="cal-booking-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
+                      <div className="cal-booking-avatar cal-bav--out">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
                       <div className="cal-booking-info">
                         <span className="cal-booking-name">{b.guest_name}</span>
                         <span className="cal-booking-meta"><span className="ref">{b.reference}</span></span>
@@ -2822,16 +2851,16 @@ function Embed({ a, slug }) {
 
 // ── Bookings + Calendar combined view ────────────────────────────────────────
 function BookingsCalendar({ a, slug, toast, onRefresh, initialSearch, onJumpConsumed }) {
-  const [subTab, setSubTab] = useState("bookings");
+  const [subTab, setSubTab] = useState("calendar");
   useEffect(() => { if (initialSearch) setSubTab("bookings"); }, [initialSearch]);
   return (
     <>
       <div className="adm-subtabs">
-        <button className={`adm-subtab${subTab === "bookings" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("bookings")}>Bookings</button>
         <button className={`adm-subtab${subTab === "calendar" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("calendar")}>Calendar</button>
+        <button className={`adm-subtab${subTab === "bookings" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("bookings")}>Bookings</button>
       </div>
-      {subTab === "bookings" && <Bookings a={a} slug={slug} toast={toast} onRefresh={onRefresh} initialSearch={initialSearch} onJumpConsumed={onJumpConsumed} />}
       {subTab === "calendar" && <CalendarView a={a} slug={slug} />}
+      {subTab === "bookings" && <Bookings a={a} slug={slug} toast={toast} onRefresh={onRefresh} initialSearch={initialSearch} onJumpConsumed={onJumpConsumed} />}
     </>
   );
 }
@@ -3188,18 +3217,29 @@ setLastRefresh(Date.now());
 
       {/* ── Sidebar ── */}
       <aside className="adm-sidebar">
+
+        {/* Brand */}
         <div className="adm-sidebar-brand">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 22V10l9-7 9 7v12M9 22v-7h6v7"/>
-          </svg>
-          <span>Concierge</span>
+          <div className="adm-brand-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 22V10l9-7 9 7v12M9 22v-7h6v7"/>
+            </svg>
+          </div>
+          <span className="adm-brand-name">Concierge</span>
         </div>
 
+        {/* Property */}
         <div className="adm-sidebar-prop">
-          <div className="adm-prop-name">{current?.name || SLUG}</div>
-          {current && <span className="adm-sidebar-location">{current.location}</span>}
+          <div className="adm-prop-avatar" aria-hidden="true">
+            {(current?.name || SLUG).charAt(0).toUpperCase()}
+          </div>
+          <div className="adm-prop-info">
+            <div className="adm-prop-name">{current?.name || SLUG}</div>
+            {current?.location && <span className="adm-sidebar-location">{current.location}</span>}
+          </div>
         </div>
 
+        {/* Navigation */}
         <nav className="adm-sidebar-nav" aria-label="Admin navigation">
           {NAV_GROUPS.map(group => (
             <div key={group.label} className="adm-nav-group">
@@ -3211,7 +3251,7 @@ setLastRefresh(Date.now());
                   onClick={() => setTab(id)}
                   aria-current={tab === id ? "page" : undefined}
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d={iconPath}/>
                   </svg>
                   <span>{label}</span>
@@ -3223,11 +3263,13 @@ setLastRefresh(Date.now());
           ))}
         </nav>
 
+        {/* Footer */}
         <div className="adm-sidebar-foot">
+          {/* Live refresh row */}
           {lastRefresh && (
-            <div className="adm-live" title="Badges auto-refresh every 30 seconds">
+            <div className="adm-live" title="Auto-refreshes every 30 s">
               <span className="adm-live-dot" aria-hidden="true" />
-              <span aria-live="polite" aria-label={`Data updated ${timeSince(lastRefresh)}`}>
+              <span className="adm-live-label" aria-live="polite">
                 {tick >= 0 && timeSince(lastRefresh)}
               </span>
               <button
@@ -3237,27 +3279,42 @@ setLastRefresh(Date.now());
                 disabled={refreshing}
                 title="Refresh now"
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M23 4v6h-6M1 20v-6h6"/>
                   <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
                 </svg>
               </button>
             </div>
           )}
-          <a href="/" className="adm-ghost-link">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
-            </svg>
-            Guest site
-          </a>
+
+          {/* User row */}
           {user?.name && (
-            <div style={{ fontSize: "0.75rem", color: "var(--muted-fg, #64748B)", padding: "0 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {user.name}
+            <div className="adm-foot-user">
+              <div className="adm-foot-avatar" aria-hidden="true">
+                {user.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="adm-foot-user-info">
+                <span className="adm-foot-user-name">{user.name}</span>
+                {user.email && <span className="adm-foot-user-email">{user.email}</span>}
+              </div>
             </div>
           )}
-          <button className="link" onClick={() => signOut({ callbackUrl: "/" })}>
-            Sign out
-          </button>
+
+          {/* Action links */}
+          <div className="adm-foot-links">
+            <a href="/" className="adm-foot-link">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
+              </svg>
+              Guest site
+            </a>
+            <button className="adm-foot-link adm-foot-signout" onClick={() => signOut({ callbackUrl: "/" })}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+              Sign out
+            </button>
+          </div>
         </div>
       </aside>
 
