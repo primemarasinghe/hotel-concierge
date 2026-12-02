@@ -286,6 +286,7 @@ def booking_summary(b: Booking) -> dict:
         "nights": (b.check_out - b.check_in).days, "adults": b.adults, "children": b.children,
         "units": b.units, "meal_plan": b.meal_plan, "total": b.total_amount, "currency": b.currency,
         "special_requests": b.special_requests,
+        "payment_status": b.payment_status, "payment_id": b.payment_id,
     }
     if b.promo_code:
         d["promo_code"] = b.promo_code

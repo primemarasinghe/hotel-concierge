@@ -585,6 +585,28 @@ def booking_pay_data(reference: str, prop: Property = Depends(get_property), db:
     }
 
 
+@app.post("/api/properties/{slug}/bookings/{reference}/confirm-payment")
+def booking_confirm_payment(reference: str, background_tasks: BackgroundTasks,
+                            prop: Property = Depends(get_property), db: Session = Depends(get_db)):
+    """Called by the frontend immediately after PayHere popup onCompleted.
+    Auto-confirms the booking without waiting for IPN (IPN may still fire and is a no-op if already confirmed)."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+    if b.status == "confirmed":
+        return {"ok": True, "reference": reference, "status": "confirmed", "already": True}
+    if b.status != "pending":
+        raise HTTPException(400, f"Booking is {b.status} — cannot confirm")
+    b.status = "confirmed"
+    b.payment_status = "paid"
+    db.commit()
+    bd = _booking_email_data(b)
+    pd = _prop_email_data(prop)
+    background_tasks.add_task(em.booking_confirmed, bd, pd, b.payment_id or "")
+    background_tasks.add_task(em.staff_booking_confirmed, bd, pd)
+    return {"ok": True, "reference": reference, "status": "confirmed"}
+
+
 @app.post("/api/payhere/notify")
 async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """PayHere IPN (Instant Payment Notification) — called by PayHere servers after payment."""
@@ -1006,6 +1028,16 @@ def admin_bookings(
         q = q.where(Booking.check_in <= date_to)
     total = db.scalar(select(func.count()).select_from(q.subquery()))
     rows = db.scalars(q.order_by(Booking.check_in.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+
+    # Auto-confirm any bookings that were paid but left as pending (e.g. IPN not configured)
+    changed = False
+    for b in rows:
+        if b.status == "pending" and b.payment_status == "paid":
+            b.status = "confirmed"
+            changed = True
+    if changed:
+        db.commit()
+
     return {
         "total": total,
         "page": page,

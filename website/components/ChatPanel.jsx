@@ -117,7 +117,11 @@ function PayNowButton({ slug, reference }) {
 
       await loadPayHereScript();
 
-      window.payhere.onCompleted = function() {
+      window.payhere.onCompleted = async function() {
+        // Auto-confirm the booking immediately — don't wait for IPN
+        try {
+          await fetch(`/api/properties/${slug}/bookings/${reference}/confirm-payment`, { method: "POST" });
+        } catch {}
         setLoading(false);
         window.dispatchEvent(new CustomEvent("payhere-success", { detail: { ref: reference } }));
       };

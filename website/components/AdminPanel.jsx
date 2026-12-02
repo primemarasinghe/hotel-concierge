@@ -498,19 +498,28 @@ function BookingActionCard({ b, onConfirm, onCancel, onResend }) {
         <button className="adm-btn adm-btn-ghost-sm" onClick={() => handle("cancel")} disabled={!!loading}>
           {loading === "cancel" ? "Cancelling…" : "Cancel"}
         </button>
-        {onResend && (
-          <button className="adm-btn adm-btn-ghost-sm" onClick={() => handle("resend")} disabled={!!loading} title="Resend confirmation email to guest">
-            {loading === "resend" ? "Sending…" : (
-              <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Resend</>
+        {b.payment_status === "paid" ? (
+          <span className="bac-paid-badge">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            Payment received
+          </span>
+        ) : (
+          <>
+            {onResend && (
+              <button className="adm-btn adm-btn-ghost-sm" onClick={() => handle("resend")} disabled={!!loading} title="Resend confirmation email to guest">
+                {loading === "resend" ? "Sending…" : (
+                  <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Resend</>
+                )}
+              </button>
             )}
-          </button>
+            <button className="adm-btn adm-btn-confirm" onClick={() => handle("confirm")} disabled={!!loading}>
+              {loading === "confirm"
+                ? <><span className="adm-spinner"/><span>Confirming…</span></>
+                : <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Confirm booking</span></>
+              }
+            </button>
+          </>
         )}
-        <button className="adm-btn adm-btn-confirm" onClick={() => handle("confirm")} disabled={!!loading}>
-          {loading === "confirm"
-            ? <><span className="adm-spinner"/><span>Confirming…</span></>
-            : <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>Confirm booking</span></>
-          }
-        </button>
       </div>
     </div>
   );
@@ -635,7 +644,8 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
     }
   }
 
-  const pending = useMemo(() => (rows || []).filter(b => b.status === "pending"), [rows]);
+  // Only show bookings that need manual review (paid bookings auto-confirm via backend)
+  const pending = useMemo(() => (rows || []).filter(b => b.status === "pending" && b.payment_status !== "paid"), [rows]);
   const filtered = rows || [];
   const showPagination = pageInfo.pages > 1;
 
