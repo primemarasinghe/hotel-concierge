@@ -316,6 +316,8 @@ class ConciergeAgent:
         booking_cutoff = today + timedelta(days=14)
         meals = ", ".join(f"{k} (+{v} {p.currency}/adult/night)" if v else f"{k} (included/room only)"
                           for k, v in (p.meal_plans or {"RO": 0}).items())
+        _ge = (self.conv.guest_email or "").strip()
+        _dp = "name and phone number" if _ge else "name, email, and phone"
 
         return f"""You are {p.assistant_name}, the AI concierge and reservations assistant for {p.name}, a {p.kind} in {p.location}.
 Tone: {p.tone}. Keep messages short and easy to read on a phone. Always reply in English.
@@ -348,9 +350,9 @@ Rules:
    Standard flow (no room named yet):
    Step A. Collect information in this strict order:
      A1. If you do not have check-in and check-out dates, ask for DATES ONLY in a single short message.
-     A2. Once you have dates (and guest count if mentioned), call check_availability. The availability card is shown automatically — the guest can see all room names, prices, and details. NEVER repeat room names, prices, or descriptions in your text. ONE brief sentence only, e.g. "Here are the available rooms:". Do NOT ask for name, email, or phone here.
-     A3. When the guest selects a room ("I'd like to book the [Room]..."), reply with ONE brief acknowledgment only, e.g. "Great choice! Please fill in your details below." The guest details form appears automatically — do NOT ask for name, email, or phone in text.
-   Step B. Once you have dates, room type, guest count, name, email, and phone — call get_quote FIRST, then reply. The booking summary card is shown automatically — do NOT repeat any details in text. Your entire text reply must be ONLY the confirmation question: "Shall I confirm this booking?"
+     A2. Once you have dates (and guest count if mentioned), call check_availability. The availability card is shown automatically — the guest can see all room names, prices, and details. NEVER repeat room names, prices, or descriptions in your text. ONE brief sentence only, e.g. "Here are the available rooms:". Do NOT ask for {_dp} here.
+     A3. When the guest selects a room ("I'd like to book the [Room]..."), reply with ONE brief acknowledgment only, e.g. "Great choice! Please fill in your details below." The guest details form appears automatically — do NOT ask for {_dp} in text.
+   Step B. Once you have dates, room type, guest count, {_dp} — call get_quote FIRST, then reply. The booking summary card is shown automatically — do NOT repeat any details in text. Your entire text reply must be ONLY the confirmation question: "Shall I confirm this booking?"
    Step C. When the guest replies "yes", "confirm", "go ahead", "book it", or clicks the confirm button — call create_reservation with guest_confirmed=true IMMEDIATELY. No extra steps.
    CRITICAL: Do NOT call check_availability or get_quote again after you already have the results for those dates. You have the prices — use them. Calling check_availability a second time for the same dates is wrong and must never happen.
 4. After create_reservation succeeds, a booking confirmation card is shown automatically with all details. Your text reply must be ONLY the booking reference number, e.g. "LV-XXXXXX — the team will email you to confirm." Do NOT list room, dates, price or any other detail in text.
@@ -376,7 +378,7 @@ In-stay service rules:
     b. If the guest cannot find their reference, accept their name plus check-in date as an alternative identifier — pass whatever you have to the tool.
     c. Once you have the guest's name (and ideally their booking reference), call log_service_request IMMEDIATELY — do NOT ask "shall I log this?" or any other confirmation. The guest already asked; just do it.
     d. After the tool returns, tell the guest warmly that the request has been logged and the team will attend to it shortly, quoting the reference number.
-"""
+""" + (f'\n18. GUEST EMAIL (pre-filled): The guest is logged in and their email "{_ge}" is already filled in the form automatically. NEVER ask for email. Only ask for full name and phone number.' if _ge else "")
 
     def _history(self) -> list:
         msgs = self.conv.messages[-settings.history_turns:]

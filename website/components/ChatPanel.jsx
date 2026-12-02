@@ -383,12 +383,14 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
   function validate() {
     const e = {};
     if (name.trim().length < 2) e.name = "Please enter your full name";
-    const emailVal = email.trim().toLowerCase();
-    const tld = (emailVal.match(/\.([a-z]+)$/) || [])[1] || "";
-    const TLD_TYPOS = { con: "com", cmo: "com", ocm: "com", cpm: "com", coim: "com", vom: "com", nte: "net", og: "org" };
-    if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(emailVal)) e.email = "Please enter a valid email address";
-    else if (TLD_TYPOS[tld]) e.email = `Did you mean .${TLD_TYPOS[tld]}? Please check your email address.`;
-    else if (emailVal !== emailConfirm.trim().toLowerCase()) e.emailConfirm = "Emails do not match — please check for typos";
+    if (!guestEmail) {
+      const emailVal = email.trim().toLowerCase();
+      const tld = (emailVal.match(/\.([a-z]+)$/) || [])[1] || "";
+      const TLD_TYPOS = { con: "com", cmo: "com", ocm: "com", cpm: "com", coim: "com", vom: "com", nte: "net", og: "org" };
+      if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(emailVal)) e.email = "Please enter a valid email address";
+      else if (TLD_TYPOS[tld]) e.email = `Did you mean .${TLD_TYPOS[tld]}? Please check your email address.`;
+      else if (emailVal !== emailConfirm.trim().toLowerCase()) e.emailConfirm = "Emails do not match — please check for typos";
+    }
     if (phone.trim().replace(/[\s\-+()\d]/g, "").length > 0 || phone.trim().replace(/\D/g, "").length < 7) e.phone = "Please enter a valid phone number";
     return e;
   }
@@ -398,7 +400,8 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
     setErrors(e);
     if (Object.keys(e).length > 0) return;
     setSubmitted(true);
-    onSend(`Name: ${name.trim()}\nEmail: ${email.trim()}\nPhone: ${phone.trim()}`);
+    const finalEmail = guestEmail || email.trim();
+    onSend(`Name: ${name.trim()}\nEmail: ${finalEmail}\nPhone: ${phone.trim()}`);
   }
 
   if (submitted) {
@@ -423,11 +426,17 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
       </div>
       <div className="guest-form-field">
         <label htmlFor="gf-email">Email address</label>
-        <input id="gf-email" type="email" autoComplete="email" value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-          placeholder="you@example.com" />
-        {errors.email && <span className="guest-form-error">{errors.email}</span>}
+        {guestEmail ? (
+          <div className="va-locked-email">{guestEmail}</div>
+        ) : (
+          <>
+            <input id="gf-email" type="email" autoComplete="email" value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+              placeholder="you@example.com" />
+            {errors.email && <span className="guest-form-error">{errors.email}</span>}
+          </>
+        )}
       </div>
       {!guestEmail && (
         <div className="guest-form-field">

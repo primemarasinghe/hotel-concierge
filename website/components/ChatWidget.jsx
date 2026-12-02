@@ -188,6 +188,7 @@ export default function ChatWidget() {
         <VoiceAgent
           slug={SLUG}
           onClose={() => { setVoiceOpen(false); setOpen(true); }}
+          guestEmail={session?.user?.email ?? null}
         />
       )}
     </>

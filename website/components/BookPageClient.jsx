@@ -27,6 +27,7 @@ export default function BookPageClient({ guestEmail = null }) {
         <VoiceAgent
           slug={SLUG}
           onClose={() => setVoiceOpen(false)}
+          guestEmail={guestEmail}
         />
       )}
     </>

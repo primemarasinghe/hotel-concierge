@@ -1133,7 +1133,24 @@ body {
 .va-form-field input { padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 0.9rem; outline: none; transition: border-color 0.15s, box-shadow 0.15s; color: var(--ink); }
 .va-form-field input:focus { border-color: var(--accent, #2f5d3a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #2f5d3a) 12%, transparent); }
 .va-form-err { font-size: 0.72rem; color: #dc2626; margin-top: 2px; }
+.va-locked-email { font-size: 0.85rem; color: #6B7280; background: #F9FAFB; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; margin-top: 4px; }
 .va-booking-done-icon { width: 56px; height: 56px; border-radius: 50%; background: #e8f5ed; display: grid; place-items: center; margin: 0 auto 14px; }
+
+/* ── Voice date picker ───────────────────────────────────────── */
+.va-date-picker { }
+.va-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.va-cal-month-label { font: 600 0.85rem/1 var(--ui); color: #111827; }
+.va-cal-nav-btn { background: none; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; font-size: 1rem; color: #374151; padding: 3px 10px; line-height: 1; transition: background 0.1s; }
+.va-cal-nav-btn:hover { background: #f3f4f6; }
+.va-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-bottom: 6px; }
+.va-cal-dow { font: 600 0.6rem/1 var(--ui); color: #9CA3AF; text-align: center; padding: 5px 0 3px; text-transform: uppercase; }
+.va-cal-day { background: none; border: none; cursor: pointer; font-size: 0.8rem; padding: 7px 2px; border-radius: 6px; text-align: center; color: #111827; transition: background 0.12s; line-height: 1; }
+.va-cal-day:hover:not(.va-cal-past):not([disabled]) { background: #f3f4f6; }
+.va-cal-past { color: #D1D5DB !important; cursor: default; background: none !important; }
+.va-cal-busy { color: #FCA5A5 !important; cursor: not-allowed; background: #FEF2F2 !important; border-radius: 4px; }
+.va-cal-sel { font-weight: 700; }
+.va-cal-range { background: #EFF6FF !important; color: #2563EB !important; border-radius: 0; }
+.va-cal-hint { font-size: 0.72rem; color: #6B7280; text-align: center; margin: 4px 0 0; min-height: 1em; }
 
 @media (max-width: 720px) {
   .va-modal { flex-direction: column; height: min(calc(100dvh - 24px), 820px); border-radius: 16px; }
@@ -7144,3 +7161,20 @@ details[open].avail-unavail summary::before { content: "− "; }
 .pay-result-btn:hover { opacity: 0.88; }
 .pay-result-link { font-size: 0.88rem; color: var(--accent); text-decoration: none; }
 .pay-result-link:hover { text-decoration: underline; }
+
+/* ── My Bookings Cards ──────────────────────────────────────────────────── */
+.bk-card { cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; outline: none; }
+.bk-card:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(45,31,10,0.18) !important; }
+.bk-card:focus-visible { outline: 2px solid #8B6914; outline-offset: 3px; }
+.bk-perf { position: relative; height: 24px; overflow: visible; }
+.bk-perf::before { content: ''; position: absolute; left: -1px; right: -1px; top: 50%; border-top: 2px dashed rgba(255,255,255,0.18); }
+.bk-perf-dark::before { border-top-color: rgba(45,31,10,0.14); }
+.bk-ref-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; background: rgba(255,255,255,0.12); border-radius: 20px; font-family: monospace; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: rgba(255,255,255,0.9); border: 1px solid rgba(255,255,255,0.2); }
+.bk-ref-pill-dark { background: #F5EDD9; color: #6B4F0F; border-color: #E8DCC8; }
+.bk-modal-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(45,31,10,0.6); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; padding: 0; animation: fadeIn 0.18s ease-out; }
+@media (min-width: 600px) { .bk-modal-overlay { align-items: center; padding: 20px 16px; } }
+.bk-modal-sheet { background: #FFFDF9; border-radius: 24px 24px 0 0; width: 100%; max-height: 92vh; overflow-y: auto; box-shadow: 0 -8px 48px rgba(45,31,10,0.28); animation: slideUp 0.26s cubic-bezier(0.16,1,0.3,1); }
+@media (min-width: 600px) { .bk-modal-sheet { border-radius: 24px; max-width: 500px; animation: msgIn 0.22s ease-out; max-height: 90vh; } }
+@keyframes slideUp { from { transform: translateY(60px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.bk-filter-pill { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 24px; font-size: 0.83rem; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all 0.18s ease; border: 1.5px solid transparent; }
+.bk-countdown { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; background: rgba(255,255,255,0.15); border-radius: 20px; font-size: 0.72rem; font-weight: 700; color: rgba(255,255,255,0.95); border: 1px solid rgba(255,255,255,0.25); letter-spacing: 0.03em; }

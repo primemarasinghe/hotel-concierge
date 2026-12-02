@@ -9,24 +9,46 @@ export default function MyBookingPage() {
     <>
       {/* Hero */}
       <div style={{
-        paddingTop: 120, paddingBottom: 60,
-        background: 'linear-gradient(to bottom, #2D1F0A, #5C3D1E)',
+        paddingTop: 100, paddingBottom: 48,
+        background: 'linear-gradient(160deg, #1A0F02 0%, #2D1F0A 40%, #5C3D1E 80%, #8B6914 100%)',
         textAlign: 'center',
+        position: 'relative',
+        overflow: 'hidden',
       }}>
-        <div style={{ maxWidth: 500, margin: '0 auto', padding: '0 24px' }}>
-          <span className="section-label" style={{ color: '#D4A843' }}>Manage</span>
-          <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 'clamp(2rem, 5vw, 2.8rem)', fontWeight: 700, color: '#FFFFFF', margin: '8px 0 12px' }}>
-            My Bookings
+        {/* decorative circles */}
+        <div style={{ position: 'absolute', top: -60, right: -60, width: 240, height: 240, borderRadius: '50%', background: 'rgba(212,168,67,0.08)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', bottom: -40, left: -40, width: 180, height: 180, borderRadius: '50%', background: 'rgba(255,255,255,0.04)', pointerEvents: 'none' }} />
+        <div style={{ maxWidth: 540, margin: '0 auto', padding: '0 24px', position: 'relative', zIndex: 1 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 14px', background: 'rgba(212,168,67,0.18)', borderRadius: 20, border: '1px solid rgba(212,168,67,0.3)', marginBottom: 14 }}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="#D4A843" stroke="none"><rect x="3" y="4" width="18" height="18" rx="2"/></svg>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#D4A843', letterSpacing: '0.15em', textTransform: 'uppercase' }}>My Reservations</span>
+          </div>
+          <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 'clamp(2rem, 5vw, 2.8rem)', fontWeight: 700, color: '#FFFFFF', margin: '0 0 12px', textShadow: '0 2px 12px rgba(0,0,0,0.3)' }}>
+            Your Bookings
           </h1>
-          <p style={{ fontSize: '0.95rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.7, margin: 0 }}>
-            {status === 'authenticated'
-              ? `Signed in as ${session.user?.name ?? session.user?.email}`
-              : 'Sign in to view and manage your reservations.'}
-          </p>
+          {status === 'authenticated' && session.user && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', background: 'rgba(255,255,255,0.1)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.15)' }}>
+              {session.user.image ? (
+                <img src={session.user.image} alt="" width={20} height={20} style={{ borderRadius: '50%' }} />
+              ) : (
+                <div style={{ width: 20, height: 20, borderRadius: '50%', background: '#D4A843', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, color: '#2D1F0A' }}>
+                  {(session.user.name ?? 'U')[0].toUpperCase()}
+                </div>
+              )}
+              <span style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.8)', fontWeight: 500 }}>
+                {session.user.name ?? session.user.email}
+              </span>
+            </div>
+          )}
+          {status !== 'authenticated' && (
+            <p style={{ fontSize: '0.95rem', color: 'rgba(255,255,255,0.6)', lineHeight: 1.7, margin: 0 }}>
+              Sign in to view and manage your reservations.
+            </p>
+          )}
         </div>
       </div>
 
-      <div style={{ background: '#FAF7F2', padding: '60px 24px 100px' }}>
+      <div style={{ background: '#FAF7F2', padding: '40px 24px 100px' }}>
         {status === 'loading' ? (
           <div style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center', padding: '40px 0' }}>
             <div style={{ width: 36, height: 36, border: '3px solid #E8DCC8', borderTopColor: '#8B6914', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 0.8s linear infinite' }} />

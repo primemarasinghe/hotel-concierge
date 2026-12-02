@@ -477,7 +477,7 @@ def bookings_by_guest(request: Request, email: str, db: Session = Depends(get_db
     )
     bookings = db.scalars(
         select(Booking).where(Booking.email == email)
-        .order_by(status_order, Booking.check_in.desc())
+        .order_by(status_order, Booking.created_at.desc())
     ).all()
     results = []
     for b in bookings:
@@ -2406,18 +2406,43 @@ _VOICE_TOOLS = [
     {
         "type": "function",
         "name": "prefill_guest_details",
-        "description": "Pre-fill the guest details form with name, email and phone you heard spoken. Call this as soon as the guest provides any of their details verbally — even partially. The form will be populated on screen so they can verify and correct anything.",
+        "description": "Pre-fill the guest details form with the name and phone you heard spoken. The email is already known and will be filled automatically — do NOT ask for it. Call this as soon as the guest provides their name or phone verbally.",
         "parameters": {
             "type": "object",
             "properties": {
                 "name":  {"type": "string", "description": "Guest full name as heard"},
-                "email": {"type": "string", "description": "Guest email address as heard"},
                 "phone": {"type": "string", "description": "Guest phone number as heard"},
             },
-            "required": ["name", "email", "phone"],
+            "required": ["name", "phone"],
         },
     },
+    {
+        "type": "function",
+        "name": "show_date_picker",
+        "description": "MANDATORY: Show a date picker calendar on screen. You MUST call this before asking the guest for any dates. Never ask for check-in or check-out dates without calling this first.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
 ]
+
+
+@app.get("/api/properties/{slug}/voice/busy-dates")
+def voice_busy_dates(slug: str, from_date: str = None, to_date: str = None, db: Session = Depends(get_db)):
+    """Return fully-booked dates for the voice agent date picker (all room types at 0 units)."""
+    prop = db.query(Property).filter(Property.slug == slug).first()
+    if not prop:
+        raise HTTPException(404)
+    if not prop.room_types:
+        return {"busy": []}
+    today = date.today()
+    ci = date.fromisoformat(from_date) if from_date else today
+    co = date.fromisoformat(to_date) if to_date else today + timedelta(days=90)
+    busy = []
+    d = ci
+    while d < co:
+        if all(svc.units_available(db, rt, d, d + timedelta(days=1)) == 0 for rt in prop.room_types):
+            busy.append(d.isoformat())
+        d += timedelta(days=1)
+    return {"busy": busy}
 
 
 @app.websocket("/api/properties/{slug}/voice/realtime")
@@ -2443,21 +2468,28 @@ async def voice_realtime_ws(websocket: WebSocket, slug: str, db: Session = Depen
         await websocket.close()
         return
 
+    guest_email = websocket.query_params.get("email", "").strip()
+
     temp_conv = Conversation(id=str(uuid4()), property_id=prop.id)
     agent = ConciergeAgent(db, prop, temp_conv)
     _chat_name = prop.assistant_name
     prop.assistant_name = "AI Voice Agent"
-    instructions = agent.system_prompt("en") + """
+    _dp = "name and phone number" if guest_email else "name, email and phone number"
+    instructions = agent.system_prompt() + f"""
 
 VOICE SESSION RULES — you are speaking aloud, not texting. These override the text-chat rules above:
 1. Keep EVERY reply under 2 sentences. No bullet points, no lists, no markdown.
 2. After showing availability say: "You can tap Select on a room, or just tell me which one you'd like."
 3. CRITICAL: When the guest names a room verbally (e.g. "master bedroom", "room 2", "the first one"), you MUST immediately call get_quote with that room_type_code and the dates/adults/children from the availability results. NEVER skip get_quote — the form cannot appear without it.
-4. After get_quote returns, a guest details form appears on screen automatically. Say only: "The form is on screen — fill it in, or just tell me your name, email and phone number."
-5. When the guest provides their name, email and phone verbally: IMMEDIATELY call prefill_guest_details with what you heard. Then say: "I've filled in the form — check it and edit anything I got wrong, then tap Continue." Do NOT ask "Is that correct?" and do NOT call create_reservation until the guest taps Continue on the form.
-6. NEVER ask the guest to repeat their details — if you are unsure, still call prefill_guest_details with your best guess so they can correct it in the form.
+4. After get_quote returns, a guest details form appears on screen automatically. Say only: "The form is on screen — fill it in, or just tell me your {_dp}."
+5. When the guest provides their {_dp} verbally: IMMEDIATELY call prefill_guest_details with what you heard. Then say: "I've filled in the form — check it and edit anything I got wrong, then tap Continue." Do NOT ask "Is that correct?" and do NOT call create_reservation until the guest taps Continue on the form.
+6. ONLY call prefill_guest_details when the guest has CLEARLY and INTENTIONALLY stated their personal details ({_dp}). Do NOT call it for background noise, unclear audio, unrelated speech, or partial words. If you are not certain the guest is giving you their details, say "Could you tell me your {_dp}?" and wait.
 7. Never say "fill in your details below" — always say "the form is on screen".
-"""
+8. PAYMENT REQUIRED: When create_reservation returns payment_required=true, you MUST say exactly: "Your booking is reserved. To confirm it, please complete the payment using the button on screen — your booking will be confirmed automatically once payment is done." Say nothing else about the booking until payment is complete.
+9. FORM SUBMITTED: When you receive a message starting with [FORM_SUBMITTED], the guest has already filled the form themselves. Do NOT call prefill_guest_details. Do NOT say anything about editing or checking details. IMMEDIATELY and SILENTLY call create_reservation with the name, email and phone from that message. Your only spoken response after create_reservation succeeds is about the booking confirmation (or payment if required).
+10. DATES — CRITICAL: Whenever you need the guest's travel dates, you MUST call show_date_picker FIRST (before saying anything about dates). Never ask "what dates?" or "when would you like?" without calling show_date_picker immediately before it. After calling show_date_picker, say: "The calendar is on screen — pick your dates, or just tell me when you'd like to check in and out." After receiving dates (verbally or via [DATE_SELECTED]), ALWAYS confirm before calling check_availability: say "That's [N] nights, checking in [day month] and checking out [day month] — shall I check what's available?" Wait for a yes. If check_availability returns no available rooms, IMMEDIATELY call show_date_picker again, then say: "No rooms available for those dates — the calendar is back on screen, please pick different dates."
+11. PAYMENT COMPLETED: When you receive a message starting with [PAYMENT_COMPLETED], immediately say: "Your payment is done and your booking is confirmed! You'll receive a confirmation email shortly. Is there anything else I can help you with?"
+""" + (f'\n12. GUEST EMAIL: The guest\'s email is "{guest_email}". It is pre-filled automatically and CANNOT be changed. NEVER ask the guest for their email address. Only ask for their full name and phone number.' if guest_email else "")
     prop.assistant_name = _chat_name  # restore
 
     oai_url = "wss://api.openai.com/v1/realtime?model=gpt-realtime"
@@ -2474,7 +2506,6 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                     "tool_choice": "auto",
                 },
             }))
-
             # Accumulates a single in-flight function call
             pending_call: dict | None = None
 
@@ -2491,6 +2522,8 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                 try:
                     if name == "check_availability":
                         result = agent._check_availability(**args)
+                        if not result.get("rooms"):
+                            agent.events.append({"type": "date_picker"})
                     elif name == "get_quote":
                         result = agent._get_quote(**args)
                         # Always show the guest details form after a quote — don't rely on the AI
@@ -2498,8 +2531,10 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                         if "error" not in result:
                             agent.events.append({"type": "guest_details_form"})
                     elif name == "create_reservation":
+                        # Always enforce the locked session email — never trust AI-extracted value
+                        if guest_email:
+                            args["guest_email"] = guest_email
                         result = agent._create_reservation(**{**args, "guest_confirmed": args.get("guest_confirmed", True)})
-                        # Send booking-received email to guest + staff alert (same as HTTP chat endpoint)
                         if result.get("reference"):
                             try:
                                 b = db.scalar(select(Booking).where(
@@ -2507,21 +2542,59 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                                     Booking.reference == result["reference"],
                                 ))
                                 if b:
-                                    bd, pd = _booking_email_data(b), _prop_email_data(prop)
-                                    _loop = asyncio.get_event_loop()
-                                    async def _send_voice_emails(_bd=bd, _pd=pd):
-                                        try:
-                                            await _loop.run_in_executor(None, em.booking_received, _bd, _pd)
-                                            await _loop.run_in_executor(None, em.staff_new_booking, _bd, _pd)
-                                        except Exception as _e:
-                                            print(f"[VOICE] email error: {_e}")
-                                    asyncio.create_task(_send_voice_emails())
+                                    if settings.payhere_merchant_id:
+                                        # PayHere flow: inject payment data into booking_created event,
+                                        # no email at creation — confirmation email fires after payment.
+                                        amount_str = f"{b.total_amount:.2f}"
+                                        parts = b.guest_name.strip().split(" ", 1)
+                                        ph = {
+                                            "sandbox":     settings.payhere_sandbox,
+                                            "merchant_id": settings.payhere_merchant_id,
+                                            "return_url":  f"{settings.payhere_return_url}?payment_ref={b.reference}",
+                                            "cancel_url":  f"{settings.payhere_cancel_url}?payment_ref={b.reference}",
+                                            "notify_url":  settings.payhere_notify_url,
+                                            "order_id":    b.reference,
+                                            "items":       f"Stay at {prop.name}",
+                                            "currency":    b.currency,
+                                            "amount":      amount_str,
+                                            "first_name":  parts[0],
+                                            "last_name":   parts[1] if len(parts) > 1 else ".",
+                                            "email":       b.email,
+                                            "phone":       b.phone,
+                                            "address":     prop.location,
+                                            "city":        "Sigiriya",
+                                            "country":     "Sri Lanka",
+                                            "hash":        _payhere_hash(
+                                                settings.payhere_merchant_id, b.reference,
+                                                amount_str, b.currency, settings.payhere_merchant_secret,
+                                            ),
+                                        }
+                                        for ev in agent.events:
+                                            if ev.get("type") == "booking_created" and \
+                                               ev.get("data", {}).get("reference") == b.reference:
+                                                ev["data"]["payhere"] = ph
+                                                break
+                                        result["payment_required"] = True
+                                    else:
+                                        # No PayHere: send booking-received + staff alert emails
+                                        bd, pd = _booking_email_data(b), _prop_email_data(prop)
+                                        _loop = asyncio.get_event_loop()
+                                        async def _send_voice_emails(_bd=bd, _pd=pd):
+                                            try:
+                                                await _loop.run_in_executor(None, em.booking_received, _bd, _pd)
+                                                await _loop.run_in_executor(None, em.staff_new_booking, _bd, _pd)
+                                            except Exception as _e:
+                                                print(f"[VOICE] email error: {_e}")
+                                        asyncio.create_task(_send_voice_emails())
                             except Exception as mail_exc:
                                 print(f"[VOICE] email error: {mail_exc}")
                     elif name == "request_guest_details":
                         result = agent._request_guest_details()
                     elif name == "prefill_guest_details":
                         result = agent._prefill_guest_details(**args)
+                    elif name == "show_date_picker":
+                        agent.events.append({"type": "date_picker"})
+                        result = {"ok": True, "message": "Date picker is now visible on screen."}
                     else:
                         result = {"error": f"Unknown tool: {name}"}
                 except Exception as exc:

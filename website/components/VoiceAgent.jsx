@@ -102,26 +102,22 @@ function VoiceQuoteCard({ data, accent, onConfirm }) {
   );
 }
 
-function VoiceGuestForm({ accent, onSubmit, prefill = {} }) {
+function VoiceGuestForm({ accent, onSubmit, prefill = {}, lockedEmail = null }) {
   const [name,  setName]  = useState(prefill.name  || "");
-  const [email, setEmail] = useState(prefill.email || "");
   const [phone, setPhone] = useState(prefill.phone || "");
   const [errs,  setErrs]  = useState({});
   const [done,  setDone]  = useState(false);
 
-  // Sync when new prefill data arrives (AI heard more details)
+  // Sync when new prefill data arrives (AI heard more details) — email is never updated from prefill
   useEffect(() => {
     if (prefill.name)  setName(prefill.name);
-    if (prefill.email) setEmail(prefill.email);
     if (prefill.phone) setPhone(prefill.phone);
-  }, [prefill.name, prefill.email, prefill.phone]);
+  }, [prefill.name, prefill.phone]);
 
   function validate() {
     const e = {};
-    if (name.trim().length < 2)  e.name  = "Enter your full name";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) e.email = "Enter a valid email";
-    if (phone.trim().replace(/[\s\-+()\d]/g, "").length > 0 || phone.trim().replace(/\D/g, "").length < 7)
-      e.phone = "Enter a valid phone number";
+    if (name.trim().length < 2) e.name = "Enter your full name";
+    if (phone.trim().replace(/\D/g, "").length < 7) e.phone = "Enter a valid phone number";
     return e;
   }
 
@@ -130,7 +126,7 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {} }) {
     setErrs(e);
     if (Object.keys(e).length) return;
     setDone(true);
-    onSubmit(name.trim(), email.trim(), phone.trim());
+    onSubmit(name.trim(), lockedEmail || "", phone.trim());
   }
 
   if (done) {
@@ -156,12 +152,12 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {} }) {
           placeholder="Jane Smith" autoComplete="name" />
         {errs.name && <span className="va-form-err">{errs.name}</span>}
       </div>
-      <div className="va-form-field">
-        <label htmlFor="va-email">Email</label>
-        <input id="va-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
-          placeholder="jane@example.com" autoComplete="email" />
-        {errs.email && <span className="va-form-err">{errs.email}</span>}
-      </div>
+      {lockedEmail ? (
+        <div className="va-form-field">
+          <label>Email</label>
+          <div className="va-locked-email">{lockedEmail}</div>
+        </div>
+      ) : null}
       <div className="va-form-field">
         <label htmlFor="va-phone">Phone</label>
         <input id="va-phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)}
@@ -175,16 +171,199 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {} }) {
   );
 }
 
-function VoiceBookingDone({ data, accent }) {
+function loadPayHereScript() {
+  return new Promise((resolve, reject) => {
+    if (window.payhere) { resolve(); return; }
+    const s = document.createElement("script");
+    s.src = "https://www.payhere.lk/lib/payhere.js";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Could not load PayHere"));
+    document.head.appendChild(s);
+  });
+}
+
+const _CAL_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const _CAL_DOWS   = ["Su","Mo","Tu","We","Th","Fr","Sa"];
+function _buildCal(year, month) {
+  const firstDow = new Date(year, month, 1).getDay();
+  const days = new Date(year, month + 1, 0).getDate();
+  const cells = Array(firstDow).fill(null);
+  for (let d = 1; d <= days; d++)
+    cells.push(`${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  return cells;
+}
+
+function VoiceDatePicker({ accent, onDateSelect, slug }) {
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const maxDate  = new Date(now); maxDate.setDate(now.getDate() + 13);
+  const maxIso   = maxDate.toISOString().slice(0, 10);
+
+  const [vy, setVy] = useState(now.getFullYear());
+  const [vm, setVm] = useState(now.getMonth());
+  const [start,     setStart]     = useState(null);
+  const [end,       setEnd]       = useState(null);
+  const [hover,     setHover]     = useState(null);
+  const [busyDates, setBusyDates] = useState(new Set());
+
+  useEffect(() => {
+    if (!slug) return;
+    fetch(`/api/properties/${slug}/voice/busy-dates?from_date=${todayIso}&to_date=${maxIso}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data?.busy) setBusyDates(new Set(data.busy)); })
+      .catch(() => {});
+  }, [slug]); // eslint-disable-line
+
+  const maxDateObj = new Date(maxIso);
+  const canPrev = vy > now.getFullYear() || (vy === now.getFullYear() && vm > now.getMonth());
+  const canNext = vy < maxDateObj.getFullYear() || (vy === maxDateObj.getFullYear() && vm < maxDateObj.getMonth());
+  function prevMonth() { if (vm === 0) { setVm(11); setVy(vy - 1); } else setVm(vm - 1); }
+  function nextMonth() { if (vm === 11) { setVm(0);  setVy(vy + 1); } else setVm(vm + 1); }
+
+  function pick(iso) {
+    if (!start || end) { setStart(iso); setEnd(null); }
+    else {
+      if (iso === start) { setStart(null); return; }
+      const [ci, co] = iso < start ? [iso, start] : [start, iso];
+      setEnd(co);
+      onDateSelect(ci, co);
+    }
+  }
+
+  const cells  = _buildCal(vy, vm);
+  const effEnd = end || hover;
+  const rLo = start && effEnd ? (start < effEnd ? start : effEnd) : null;
+  const rHi = start && effEnd ? (start < effEnd ? effEnd : start) : null;
+
+  function fmtD(iso) {
+    return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  return (
+    <div className="va-event-card" style={{ "--accent": accent }}>
+      <div className="drp" style={{ padding: 0, background: "none" }}>
+        <div className="drp-nav">
+          <button type="button" className="drp-nav-btn" onClick={prevMonth} disabled={!canPrev} aria-label="Previous month">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span className="drp-month-label">{_CAL_MONTHS[vm]} {vy}</span>
+          <button type="button" className="drp-nav-btn" onClick={nextMonth} disabled={!canNext} aria-label="Next month">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+        <div className="drp-grid">
+          {_CAL_DOWS.map(d => <div key={d} className="drp-dow">{d}</div>)}
+          {cells.map((iso, idx) => {
+            if (!iso) return <div key={`e${idx}`} className="drp-empty" />;
+            const isFull    = busyDates.has(iso) && iso >= todayIso && iso <= maxIso;
+            const disabled  = iso < todayIso || iso > maxIso || isFull;
+            const isSel     = iso === start || iso === end;
+            const inRng     = rLo && rHi && iso > rLo && iso < rHi;
+            return (
+              <button
+                key={iso}
+                type="button"
+                disabled={disabled}
+                className={`drp-day${disabled && !isFull ? " drp-past" : ""}${isFull ? " drp-full" : ""}${isSel ? " drp-sel" : ""}${inRng ? " drp-rng" : ""}`}
+                onClick={() => !disabled && pick(iso)}
+                onMouseEnter={() => start && !end && !disabled && setHover(iso)}
+                onMouseLeave={() => setHover(null)}
+                aria-label={iso}
+                aria-pressed={isSel}
+              >
+                {parseInt(iso.slice(8), 10)}
+              </button>
+            );
+          })}
+        </div>
+        <div className="drp-legend">
+          <span className="drp-legend-item"><span className="drp-legend-dot drp-legend-full" />Fully booked</span>
+        </div>
+        <div className="drp-footer">
+          <span className="drp-hint">
+            {!start
+              ? "Select check-in date"
+              : !end
+                ? `${fmtD(start)} → select check-out`
+                : `${fmtD(start)} – ${fmtD(end)}`}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VoiceBookingDone({ data, accent, slug, onPaymentComplete }) {
+  const [paid,       setPaid]       = useState(false);
+  const [payLoading, setPayLoading] = useState(false);
+  const [payError,   setPayError]   = useState("");
+
+  const hasPayhere = !!data.payhere;
+  const confirmed  = paid || !hasPayhere;
+
+  async function handlePay() {
+    setPayLoading(true);
+    setPayError("");
+    try {
+      await loadPayHereScript();
+      const ph = data.payhere;
+      window.payhere.onCompleted = async function() {
+        try {
+          await fetch(`/api/properties/${slug}/bookings/${data.reference}/confirm-payment`, { method: "POST" });
+        } catch {}
+        setPayLoading(false);
+        setPaid(true);
+        onPaymentComplete?.();
+      };
+      window.payhere.onDismissed = function() { setPayLoading(false); };
+      window.payhere.onError = function(err) {
+        setPayLoading(false);
+        setPayError("Payment failed — please try again.");
+        console.error("[PayHere] error:", err);
+      };
+      window.payhere.startPayment({
+        sandbox:     ph.sandbox,
+        merchant_id: ph.merchant_id,
+        return_url:  ph.return_url,
+        cancel_url:  ph.cancel_url,
+        notify_url:  ph.notify_url,
+        order_id:    ph.order_id,
+        items:       ph.items,
+        amount:      ph.amount,
+        currency:    ph.currency,
+        hash:        ph.hash,
+        first_name:  ph.first_name,
+        last_name:   ph.last_name,
+        email:       ph.email,
+        phone:       ph.phone,
+        address:     ph.address,
+        city:        ph.city,
+        country:     ph.country,
+      });
+    } catch {
+      setPayLoading(false);
+      setPayError("Could not load payment — please try again.");
+    }
+  }
+
   return (
     <div className="va-event-card">
       <div className="va-booking-done-icon">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke={accent}
-          strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
+        {confirmed ? (
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke={accent}
+            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#D97706"
+            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+          </svg>
+        )}
       </div>
-      <p className="va-event-card-title" style={{ color: accent, textAlign: "center" }}>Booking Confirmed</p>
+      <p className="va-event-card-title" style={{ color: confirmed ? accent : "#D97706", textAlign: "center" }}>
+        {confirmed ? "Booking Confirmed" : "Complete Your Payment"}
+      </p>
       <div className="va-quote-rows">
         <div className="va-quote-row">
           <span>Reference</span>
@@ -193,14 +372,38 @@ function VoiceBookingDone({ data, accent }) {
         <div className="va-quote-row"><span>Room</span><span>{data.room}</span></div>
         <div className="va-quote-row"><span>Check-in</span><span>{data.check_in}</span></div>
         <div className="va-quote-row"><span>Check-out</span><span>{data.check_out}</span></div>
+        {hasPayhere && !paid && data.total && (
+          <div className="va-quote-row va-quote-total">
+            <span>Total</span>
+            <span>{data.currency} {Number(data.total).toLocaleString()}</span>
+          </div>
+        )}
       </div>
+      {hasPayhere && !paid && (
+        <>
+          <button
+            className="va-confirm-btn"
+            style={{ background: "#2563EB", marginTop: 14 }}
+            onClick={handlePay}
+            disabled={payLoading}
+          >
+            {payLoading ? "Loading…" : "Pay Now"}
+          </button>
+          {payError && <p className="va-form-err" style={{ marginTop: 6, textAlign: "center" }}>{payError}</p>}
+        </>
+      )}
+      {paid && (
+        <p style={{ textAlign: "center", fontSize: "0.8rem", color: "#6B7280", marginTop: 10, lineHeight: 1.5 }}>
+          Payment received. A confirmation email will be sent to you shortly.
+        </p>
+      )}
     </div>
   );
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function VoiceAgent({ slug, onClose }) {
+export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
   const [prop,       setProp]       = useState(null);
   const [status,     setStatus]     = useState("idle");
   const [messages,   setMessages]   = useState([]);
@@ -382,6 +585,14 @@ export default function VoiceAgent({ slug, onClose }) {
         const transcript = pendingAsstRef.current.trim();
         if (transcript) {
           setMessages(m => [...m, { role: "assistant", text: transcript }]);
+          // Safety net: if AI mentions calendar but didn't call show_date_picker, show it
+          if (/calendar|pick.*date|select.*date|choose.*date/i.test(transcript)) {
+            setActiveCard(prev => {
+              const blocking = ["availability", "quote", "guest_form", "booking_done"];
+              if (prev && blocking.includes(prev.type)) return prev;
+              return { type: "date_picker" };
+            });
+          }
         }
         pendingAsstRef.current = "";
         break;
@@ -401,12 +612,14 @@ export default function VoiceAgent({ slug, onClose }) {
               : { type: "guest_form", data: { prefill: {} } }
           );
         else if (aev.type === "guest_details_prefill")
-          setActiveCard(prev => ({
+          setActiveCard(() => ({
             type: "guest_form",
-            data: { prefill: aev.data },
+            data: { prefill: { ...aev.data, email: guestEmail || aev.data.email || "" } },
           }));
         else if (aev.type === "booking_created")
           setActiveCard({ type: "booking_done", data: aev.data });
+        else if (aev.type === "date_picker")
+          setActiveCard({ type: "date_picker" });
         break;
       }
 
@@ -476,7 +689,8 @@ export default function VoiceAgent({ slug, onClose }) {
     // Connect directly to backend — Next.js rewrites don't proxy WebSockets
     const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     const wsBase = apiBase.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
-    const ws = new WebSocket(`${wsBase}/api/properties/${slug}/voice/realtime`);
+    const emailParam = guestEmail ? `?email=${encodeURIComponent(guestEmail)}` : "";
+    const ws = new WebSocket(`${wsBase}/api/properties/${slug}/voice/realtime${emailParam}`);
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -527,7 +741,13 @@ export default function VoiceAgent({ slug, onClose }) {
   }
 
   function handleGuestSubmit(name, email, phone) {
-    sendText(`Name: ${name}\nEmail: ${email}\nPhone: ${phone}`);
+    sendText(`[FORM_SUBMITTED] Name: ${name}, Email: ${email}, Phone: ${phone}`);
+  }
+
+  function handleDateSelect(checkIn, checkOut) {
+    const nights = Math.round((new Date(checkOut + "T00:00:00") - new Date(checkIn + "T00:00:00")) / 86400000);
+    const fmt2 = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+    sendText(`[DATE_SELECTED] Check-in: ${checkIn}, Check-out: ${checkOut} (${nights} night${nights !== 1 ? "s" : ""}, ${fmt2(checkIn)} to ${fmt2(checkOut)})`);
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -672,10 +892,19 @@ export default function VoiceAgent({ slug, onClose }) {
                   accent={accent}
                   onSubmit={handleGuestSubmit}
                   prefill={activeCard.data?.prefill || {}}
+                  lockedEmail={guestEmail}
                 />
               )}
+              {activeCard.type === "date_picker" && (
+                <VoiceDatePicker accent={accent} onDateSelect={handleDateSelect} slug={slug} />
+              )}
               {activeCard.type === "booking_done" && (
-                <VoiceBookingDone data={activeCard.data} accent={accent} />
+                <VoiceBookingDone
+                  data={activeCard.data}
+                  accent={accent}
+                  slug={slug}
+                  onPaymentComplete={() => sendText("[PAYMENT_COMPLETED] The guest has just completed payment successfully.")}
+                />
               )}
             </div>
           )}
