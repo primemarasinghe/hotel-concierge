@@ -2552,28 +2552,100 @@ function HBarChart({ rows, valueKey, labelKey, pctKey, formatVal }) {
   );
 }
 
+const ANL_PRESETS = [
+  { key: 'all', label: 'All time' },
+  { key: 'yr',  label: 'This year' },
+  { key: '12m', label: 'Last 12m' },
+  { key: '6m',  label: 'Last 6m' },
+  { key: '30d', label: 'Last 30d' },
+  { key: '7d',  label: 'Last 7d' },
+  { key: 'custom', label: 'Custom' },
+];
+
+function anlDateRange(preset) {
+  const now  = new Date();
+  const fmt  = (d) => d.toISOString().slice(0, 10);
+  const subD = (n) => new Date(now - n * 86400000);
+  const subM = (n) => { const d = new Date(now); d.setMonth(d.getMonth() - n); return d; };
+  if (preset === '7d')  return { from: fmt(subD(6)),  to: fmt(now) };
+  if (preset === '30d') return { from: fmt(subD(29)), to: fmt(now) };
+  if (preset === '6m')  return { from: fmt(subM(6)),  to: fmt(now) };
+  if (preset === '12m') return { from: fmt(subM(12)), to: fmt(now) };
+  if (preset === 'yr')  return { from: `${now.getFullYear()}-01-01`, to: fmt(now) };
+  return { from: null, to: null };
+}
+
 function Analytics({ a, slug }) {
-  const [data, setData] = useState(null);
+  const [data,       setData]       = useState(null);
+  const [fetching,   setFetching]   = useState(true);
+  const [preset,     setPreset]     = useState('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo,   setCustomTo]   = useState('');
 
-  useEffect(() => {
-    a.analytics(slug).then(setData).catch(() => setData({}));
-  }, [a, slug]);
+  function load(p, cFrom, cTo) {
+    setFetching(true);
+    const { from, to } = p === 'custom'
+      ? { from: cFrom || null, to: cTo || null }
+      : anlDateRange(p);
+    a.analytics(slug, from, to)
+      .then(d => { setData(d); setFetching(false); })
+      .catch(() => { setData({}); setFetching(false); });
+  }
 
-  if (!data) return <div className="adm-loading">Loading analytics…</div>;
+  useEffect(() => { load('all', '', ''); }, [a, slug]);
 
-  const s          = data.summary  || {};
-  const currency   = data.currency || "USD";
+  function pickPreset(p) {
+    setPreset(p);
+    if (p !== 'custom') load(p, customFrom, customTo);
+  }
+
+  if (fetching && !data) return <div className="adm-loading">Loading analytics…</div>;
+
+  const s          = data?.summary  || {};
+  const currency   = data?.currency || "USD";
   const cancelBad  = (s.cancellation_rate ?? 0) > 20;
+  const dr         = data?.date_range || {};
+  const heroSub    = dr.from || dr.to
+    ? `${dr.from ? dr.from : '…'} → ${dr.to ? dr.to : 'today'}`
+    : 'All confirmed bookings · all time';
+  const revEyebrow = (data?.revenue_12m?.length ?? 0) === 12 && !dr.from && !dr.to
+    ? '12-Month View' : `${data?.revenue_12m?.length ?? 0}-Month View`;
+  const occEyebrow = (data?.occupancy_6m?.length ?? 0) === 6 && !dr.from && !dr.to
+    ? '6-Month View' : `${data?.occupancy_6m?.length ?? 0}-Month View`;
 
   return (
     <div className="anl-wrap">
+
+      {/* ── Date range filter ── */}
+      <div className="anl-range-bar">
+        <div className="anl-range-presets">
+          {ANL_PRESETS.map(p => (
+            <button
+              key={p.key}
+              className={`anl-range-pill${preset === p.key ? ' anl-range-pill--on' : ''}`}
+              onClick={() => pickPreset(p.key)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        {preset === 'custom' && (
+          <div className="anl-custom-range">
+            <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} className="anl-date-inp" aria-label="From date" />
+            <span className="anl-range-arr">→</span>
+            <input type="date" value={customTo}   onChange={e => setCustomTo(e.target.value)}   className="anl-date-inp" aria-label="To date" />
+            <button className="anl-apply-btn" onClick={() => load('custom', customFrom, customTo)}>Apply</button>
+          </div>
+        )}
+        {fetching && <span className="anl-refreshing">Refreshing…</span>}
+      </div>
 
       {/* ── Hero banner ── */}
       <div className="anl-hero">
         <div className="anl-hero-left">
           <div className="anl-hero-eyebrow">Total Revenue</div>
           <div className="anl-hero-rev">{money(s.total_revenue ?? 0, currency)}</div>
-          <div className="anl-hero-sub">All confirmed bookings · all time</div>
+          <div className="anl-hero-sub">{heroSub}</div>
         </div>
         <div className="anl-hero-divider" />
         <div className="anl-hero-right">
@@ -2622,11 +2694,11 @@ function Analytics({ a, slug }) {
         </div>
       </div>
 
-      {/* ── 12-month revenue ── */}
-      {data.revenue_12m?.length > 0 && (
+      {/* ── Revenue trend ── */}
+      {data?.revenue_12m?.length > 0 && (
         <div className="anl-chart-wrap">
           <div className="anl-chart-hd">
-            <div className="anl-eyebrow">12-Month View</div>
+            <div className="anl-eyebrow">{revEyebrow}</div>
             <div className="anl-chart-title">Revenue Trend</div>
           </div>
           <RevenueTrend months={data.revenue_12m} currency={currency} />
@@ -2635,16 +2707,16 @@ function Analytics({ a, slug }) {
 
       {/* ── 2-col: occupancy + sources ── */}
       <div className="anl-row-2">
-        {data.occupancy_6m?.length > 0 && (
+        {data?.occupancy_6m?.length > 0 && (
           <div className="anl-chart-wrap">
             <div className="anl-chart-hd">
-              <div className="anl-eyebrow">6-Month View</div>
+              <div className="anl-eyebrow">{occEyebrow}</div>
               <div className="anl-chart-title">Occupancy Rate</div>
             </div>
             <OccupancyTrend months={data.occupancy_6m} />
           </div>
         )}
-        {data.by_source?.length > 0 && (
+        {data?.by_source?.length > 0 && (
           <div className="anl-chart-wrap">
             <div className="anl-chart-hd">
               <div className="anl-eyebrow">Where guests come from</div>
@@ -2663,7 +2735,7 @@ function Analytics({ a, slug }) {
 
       {/* ── 2-col: room performance + lead time distribution ── */}
       <div className="anl-row-2">
-        {data.by_room?.length > 0 && (
+        {data?.by_room?.length > 0 && (
           <div className="anl-chart-wrap">
             <div className="anl-chart-hd">
               <div className="anl-eyebrow">By revenue</div>
@@ -2678,7 +2750,7 @@ function Analytics({ a, slug }) {
             />
           </div>
         )}
-        {data.lead_time && (
+        {data?.lead_time && (
           <div className="anl-chart-wrap">
             <div className="anl-chart-hd">
               <div className="anl-eyebrow">Advance booking window</div>
@@ -2696,7 +2768,7 @@ function Analytics({ a, slug }) {
       </div>
 
       {/* ── Room detail table ── */}
-      {data.by_room?.length > 0 && (
+      {data?.by_room?.length > 0 && (
         <div className="anl-chart-wrap">
           <div className="anl-chart-hd">
             <div className="anl-eyebrow">Detailed breakdown</div>

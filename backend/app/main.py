@@ -1667,7 +1667,12 @@ def admin_send_pre_arrival(prop: Property = Depends(get_property), db: Session =
 # ── Analytics ────────────────────────────────────────────────────────────────
 
 @app.get("/api/admin/{slug}/analytics", dependencies=[admin])
-def admin_analytics(prop: Property = Depends(get_property), db: Session = Depends(get_db)):
+def admin_analytics(
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+    from_dt: date | None = Query(None, alias="from"),
+    to_dt:   date | None = Query(None, alias="to"),
+):
     today       = svc.today_at(prop)
     total_units = sum(r.total_units for r in prop.room_types)
     pid         = prop.id
@@ -1675,8 +1680,17 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
     _SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
     _FULL  = ["January","February","March","April","May","June","July","August","September","October","November","December"]
 
-    # ── Summary KPIs (all via SQL aggregations — no full table scan in Python) ──
-    kpi = db.execute(text("""
+    # Optional date filter appended to every confirmed-booking query
+    df, dp = "", {"pid": pid}
+    if from_dt:
+        df += " AND check_in >= :from_dt"
+        dp["from_dt"] = from_dt
+    if to_dt:
+        df += " AND check_in <= :to_dt"
+        dp["to_dt"] = to_dt
+
+    # ── Summary KPIs ──────────────────────────────────────────────────────────
+    kpi = db.execute(text(f"""
         SELECT
             COUNT(*)                                                        AS total_bks,
             COALESCE(SUM(total_amount), 0)                                  AS total_rev,
@@ -1684,12 +1698,16 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
             COALESCE(AVG((check_out - check_in)::int), 0)                   AS avg_nights,
             COALESCE(AVG(GREATEST((check_in - created_at::date)::int, 0)),0) AS avg_lead
         FROM bookings
-        WHERE property_id = :pid AND status = 'confirmed'
-    """), {"pid": pid}).mappings().one()
+        WHERE property_id = :pid AND status = 'confirmed' {df}
+    """), dp).mappings().one()
 
-    all_count = db.scalar(select(func.count()).select_from(Booking).where(Booking.property_id == pid)) or 0
-    cancelled = db.scalar(select(func.count()).select_from(Booking).where(
-        Booking.property_id == pid, Booking.status == "cancelled")) or 0
+    all_count = db.execute(text(f"""
+        SELECT COUNT(*) AS n FROM bookings WHERE property_id = :pid {df}
+    """), dp).mappings().one()["n"] or 0
+    cancelled = db.execute(text(f"""
+        SELECT COUNT(*) AS n FROM bookings
+        WHERE property_id = :pid AND status = 'cancelled' {df}
+    """), dp).mappings().one()["n"] or 0
 
     total_bks   = kpi["total_bks"] or 0
     total_rev   = float(kpi["total_rev"])
@@ -1698,12 +1716,17 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
     avg_lead    = round(float(kpi["avg_lead"]))
     cancel_rate = round(cancelled / all_count * 100, 1) if all_count else 0
 
-    # ── 12-month revenue trend (SQL GROUP BY month) ───────────────────────────
-    _m12, _y12 = today.month - 11, today.year
-    while _m12 <= 0:
-        _m12 += 12; _y12 -= 1
-    start_12m = date(_y12, _m12, 1)
-    # Build a full 12-slot skeleton first (handles months with 0 bookings)
+    # ── Revenue trend (12 months default; custom range max 24 months) ─────────
+    if from_dt or to_dt:
+        rev_start = date((from_dt or today).year, (from_dt or today).month, 1)
+        rev_end   = to_dt or today
+    else:
+        _m12, _y12 = today.month - 11, today.year
+        while _m12 <= 0:
+            _m12 += 12; _y12 -= 1
+        rev_start = date(_y12, _m12, 1)
+        rev_end   = today
+
     rev_rows = {
         row["ym"]: row for row in db.execute(text("""
             SELECT
@@ -1714,15 +1737,13 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
             WHERE property_id = :pid
               AND status = 'confirmed'
               AND check_in >= :start
+              AND check_in <= :end
             GROUP BY DATE_TRUNC('month', check_in)
-        """), {"pid": pid, "start": start_12m}).mappings().all()
+        """), {"pid": pid, "start": rev_start, "end": rev_end}).mappings().all()
     }
     revenue_12m = []
-    for i in range(11, -1, -1):
-        tm = today.month - i
-        ty = today.year
-        while tm <= 0:
-            tm += 12; ty -= 1
+    tm, ty, _n = rev_start.month, rev_start.year, 0
+    while (ty < rev_end.year or (ty == rev_end.year and tm <= rev_end.month)) and _n < 24:
         ym  = f"{ty}-{tm:02d}"
         row = rev_rows.get(ym, {})
         revenue_12m.append({
@@ -1732,13 +1753,22 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
             "revenue":    float(row.get("revenue", 0)),
             "bookings":   int(row.get("bookings", 0)),
         })
+        tm += 1
+        if tm > 12:
+            tm = 1; ty += 1
+        _n += 1
 
-    # ── 6-month occupancy (load only bookings overlapping the window) ─────────
-    start_6m = date(today.year, today.month, 1)
-    for _ in range(5):
-        m = start_6m.month - 1 or 12
-        y = start_6m.year - (1 if start_6m.month == 1 else 0)
-        start_6m = date(y, m, 1)
+    # ── Occupancy (6 months default; custom range max 12 months) ─────────────
+    if from_dt or to_dt:
+        occ_start = date((from_dt or today).year, (from_dt or today).month, 1)
+        occ_end   = to_dt or today
+    else:
+        occ_start = date(today.year, today.month, 1)
+        for _ in range(5):
+            m = occ_start.month - 1 or 12
+            y = occ_start.year - (1 if occ_start.month == 1 else 0)
+            occ_start = date(y, m, 1)
+        occ_end = today
 
     occ_bookings = db.execute(text("""
         SELECT check_in, check_out, units
@@ -1747,15 +1777,12 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
           AND status = 'confirmed'
           AND check_out  > :start
           AND check_in   < :end
-    """), {"pid": pid, "start": start_6m,
-           "end": date(today.year, today.month, 1) + timedelta(days=32)}).mappings().all()
+    """), {"pid": pid, "start": occ_start,
+           "end": date(occ_end.year, occ_end.month, 1) + timedelta(days=32)}).mappings().all()
 
     occupancy_6m = []
-    for i in range(5, -1, -1):
-        tm = today.month - i
-        ty = today.year
-        while tm <= 0:
-            tm += 12; ty -= 1
+    tm, ty, _n = occ_start.month, occ_start.year, 0
+    while (ty < occ_end.year or (ty == occ_end.year and tm <= occ_end.month)) and _n < 12:
         _, tndays = cal.monthrange(ty, tm)
         mfirst    = date(ty, tm, 1)
         mnext     = mfirst + timedelta(days=tndays)
@@ -1773,18 +1800,22 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
             "room_nights":   occupied,
             "available":     available,
         })
+        tm += 1
+        if tm > 12:
+            tm = 1; ty += 1
+        _n += 1
 
-    # ── Bookings by source (SQL GROUP BY) ─────────────────────────────────────
+    # ── Bookings by source ────────────────────────────────────────────────────
     SOURCE_LABELS = {"chat": "AI Concierge", "system": "SLT SYSTEM", "direct": "Direct", "walk-in": "Walk-in", "phone": "Phone", "ota": "OTA"}
-    src_rows = db.execute(text("""
+    src_rows = db.execute(text(f"""
         SELECT COALESCE(source, 'chat') AS source,
                COUNT(*)                AS count,
                SUM(total_amount)       AS revenue
         FROM bookings
-        WHERE property_id = :pid AND status = 'confirmed'
+        WHERE property_id = :pid AND status = 'confirmed' {df}
         GROUP BY COALESCE(source, 'chat')
         ORDER BY count DESC
-    """), {"pid": pid}).mappings().all()
+    """), dp).mappings().all()
     total_src = sum(r["count"] for r in src_rows) or 1
     by_source = [{
         "source":  r["source"],
@@ -1794,18 +1825,18 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
         "pct":     round(int(r["count"]) / total_src * 100),
     } for r in src_rows]
 
-    # ── Room type performance (SQL GROUP BY with JOIN) ─────────────────────────
-    room_rows = db.execute(text("""
+    # ── Room type performance ─────────────────────────────────────────────────
+    room_rows = db.execute(text(f"""
         SELECT rt.id, rt.code, rt.name,
                COUNT(b.id)                              AS bookings,
                COALESCE(SUM(b.total_amount), 0)         AS revenue,
                COALESCE(SUM((b.check_out - b.check_in) * b.units), 0) AS nights
         FROM bookings b
         JOIN room_types rt ON rt.id = b.room_type_id
-        WHERE b.property_id = :pid AND b.status = 'confirmed'
+        WHERE b.property_id = :pid AND b.status = 'confirmed' {df.replace('check_in', 'b.check_in')}
         GROUP BY rt.id, rt.code, rt.name
         ORDER BY revenue DESC
-    """), {"pid": pid}).mappings().all()
+    """), dp).mappings().all()
     by_room = [{
         "code":     r["code"], "name": r["name"],
         "bookings": int(r["bookings"]),
@@ -1814,8 +1845,8 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
         "avg_rate": round(float(r["revenue"]) / int(r["bookings"]), 2) if r["bookings"] else 0,
     } for r in room_rows]
 
-    # ── Lead time distribution (SQL CASE bucketing) ───────────────────────────
-    lt_rows = db.execute(text("""
+    # ── Lead time distribution ────────────────────────────────────────────────
+    lt_rows = db.execute(text(f"""
         SELECT
             CASE
                 WHEN GREATEST((check_in - created_at::date)::int, 0) = 0  THEN 0
@@ -1826,10 +1857,10 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
             END AS bucket,
             COUNT(*) AS count
         FROM bookings
-        WHERE property_id = :pid AND status = 'confirmed'
+        WHERE property_id = :pid AND status = 'confirmed' {df}
         GROUP BY bucket
         ORDER BY bucket
-    """), {"pid": pid}).mappings().all()
+    """), dp).mappings().all()
     lt_map  = {int(r["bucket"]): int(r["count"]) for r in lt_rows}
     labels  = ["Same day", "1–7 days", "1–4 weeks", "1–3 months", "3+ months"]
     total_lead = sum(lt_map.values()) or 1
@@ -1852,6 +1883,10 @@ def admin_analytics(prop: Property = Depends(get_property), db: Session = Depend
         "by_source":    by_source,
         "by_room":      by_room,
         "lead_time":    buckets,
+        "date_range":   {
+            "from": from_dt.isoformat() if from_dt else None,
+            "to":   to_dt.isoformat()   if to_dt   else None,
+        },
     }
 
 

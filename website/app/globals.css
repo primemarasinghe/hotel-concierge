@@ -6935,6 +6935,60 @@ details[open].avail-unavail summary::before { content: "− "; }
 
 .anl-wrap { display: flex; flex-direction: column; gap: 16px; }
 
+/* ── Date range filter bar ── */
+.anl-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  background: #fff;
+  border: 1px solid #EDE5D8;
+  border-radius: 14px;
+}
+.anl-range-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.anl-range-pill {
+  padding: 5px 13px;
+  border-radius: 20px;
+  border: 1.5px solid #DDD5C5;
+  background: transparent;
+  font: 500 0.78rem/1 var(--ui);
+  color: #6B5D4E;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.anl-range-pill:hover { background: #F5EDD9; border-color: #C8A96A; color: #2D1F0A; }
+.anl-range-pill--on { background: #2D1F0A; border-color: #2D1F0A; color: #fff; }
+.anl-custom-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.anl-date-inp {
+  padding: 5px 10px;
+  border: 1.5px solid #DDD5C5;
+  border-radius: 8px;
+  font: 400 0.8rem/1 var(--ui);
+  color: #2D1F0A;
+  background: #FAFAF8;
+  cursor: pointer;
+}
+.anl-date-inp:focus { outline: none; border-color: #8B6914; }
+.anl-range-arr { font-size: 0.85rem; color: #9B8B7B; }
+.anl-apply-btn {
+  padding: 5px 14px;
+  background: #8B6914;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font: 600 0.78rem/1 var(--ui);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.anl-apply-btn:hover { background: #6D520F; }
+.anl-refreshing { font: 400 0.75rem/1 var(--ui); color: #9B8B7B; margin-left: 4px; }
+
 /* ── Hero banner ── */
 .anl-hero {
   background: linear-gradient(135deg, #2D1F0A 0%, #3D2B1A 60%, #1A1209 100%);

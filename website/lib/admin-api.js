@@ -83,7 +83,13 @@ export const adminApiClient = {
   createSeason:   (slug, body) => request(`/api/admin/${slug}/seasons`, { method: "POST", body }),
   updateSeason:   (slug, id, body) => request(`/api/admin/${slug}/seasons/${id}`, { method: "PATCH", body }),
   deleteSeason:   (slug, id) => request(`/api/admin/${slug}/seasons/${id}`, { method: "DELETE" }),
-  analytics:      (slug) => request(`/api/admin/${slug}/analytics`),
+  analytics:      (slug, from, to) => {
+    const p = new URLSearchParams();
+    if (from) p.set('from', from);
+    if (to)   p.set('to',   to);
+    const qs = p.toString();
+    return request(`/api/admin/${slug}/analytics${qs ? '?' + qs : ''}`);
+  },
   experiences:    (slug) => request(`/api/admin/${slug}/experiences`),
   createExperience: (slug, body) => request(`/api/admin/${slug}/experiences`, { method: "POST", body }),
   updateExperience: (slug, id, body) => request(`/api/admin/${slug}/experiences/${id}`, { method: "PATCH", body }),
