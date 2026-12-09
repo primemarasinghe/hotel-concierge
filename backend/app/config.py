@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     embedding_dim: int = 1536
     admin_token: str = "change-me"          # simple shared token for the staff dashboard
     jwt_secret: str = "change-me-jwt-secret"  # sign per-property JWT tokens
-    cors_origins: str = "*"                 # comma-separated; restrict in production
+    cors_origins: str = "*"                 # comma-separated list; use * for dev only
     history_turns: int = 20                 # past messages fed back to the agent
     max_tool_rounds: int = 8
 

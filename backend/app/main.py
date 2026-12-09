@@ -129,6 +129,9 @@ def _check_secrets() -> None:
             print(f"[startup] SECURITY ERROR: {msg}")
         print("[startup] Set strong secrets in your .env file before starting the server.")
         raise RuntimeError("Refusing to start with insecure default secrets.")
+    if settings.cors_origins.strip() == "*":
+        print("[startup] WARNING: CORS_ORIGINS=* allows requests from any origin.")
+        print("[startup] Set CORS_ORIGINS=https://your-domain.com in production.")
 
 
 @asynccontextmanager
@@ -147,7 +150,8 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="AI Hotel Concierge & Booking Agent", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins.split(","),
+app.add_middleware(CORSMiddleware,
+                   allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
                    allow_methods=["*"], allow_headers=["*"])
 
 
