@@ -545,6 +545,14 @@ export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
         if (ev.transcript?.trim() && !seenItemsRef.current.has(ev.item_id)) {
           seenItemsRef.current.add(ev.item_id);
           setMessages(m => [...m, { role: "user", text: ev.transcript.trim() }]);
+          // If the user is asking to book / check availability and no card is showing yet,
+          // proactively show the date picker — don't wait for the AI to call show_date_picker.
+          if (/\b(book|reserv|availab|check.?in|check.?out|stay|room|night)\b/i.test(ev.transcript)) {
+            setActiveCard(prev => {
+              if (prev) return prev;
+              return { type: "date_picker" };
+            });
+          }
         }
         break;
 
@@ -574,9 +582,17 @@ export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
         pendingAsstRef.current += ev.delta || "";
         break;
 
-      case "response.audio_transcript.done":
-        // Keep accumulating — final message is saved on response.done below
+      case "response.audio_transcript.done": {
+        const doneText = (ev.transcript || "").trim();
+        if (doneText && /calendar|pick.*date|select.*date|choose.*date|check.?in|check.?out|what dates|your dates|travel dates|when.*(?:stay|visit|arrive|check)|dates.*(?:work|suit|prefer)/i.test(doneText)) {
+          setActiveCard(prev => {
+            const blocking = ["availability", "quote", "guest_form", "booking_done"];
+            if (prev && blocking.includes(prev.type)) return prev;
+            return { type: "date_picker" };
+          });
+        }
         break;
+      }
 
       case "response.done": {
         isRespondingRef.current = false;
@@ -585,8 +601,8 @@ export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
         const transcript = pendingAsstRef.current.trim();
         if (transcript) {
           setMessages(m => [...m, { role: "assistant", text: transcript }]);
-          // Safety net: if AI mentions calendar but didn't call show_date_picker, show it
-          if (/calendar|pick.*date|select.*date|choose.*date/i.test(transcript)) {
+          // Safety net: if AI mentions calendar/dates but didn't call show_date_picker, show it
+          if (/calendar|pick.*date|select.*date|choose.*date|check.?in|check.?out|what dates|your dates|travel dates|when.*(?:stay|visit|arrive|check)|dates.*(?:work|suit|prefer)/i.test(transcript)) {
             setActiveCard(prev => {
               const blocking = ["availability", "quote", "guest_form", "booking_done"];
               if (prev && blocking.includes(prev.type)) return prev;
