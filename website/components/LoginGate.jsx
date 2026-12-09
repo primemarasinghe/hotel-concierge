@@ -58,7 +58,7 @@ export default function LoginGate() {
           </p>
 
           <button
-            onClick={() => signIn('google', { callbackUrl: '/book' })}
+            onClick={() => signIn('google', { callbackUrl: '/book' }, { prompt: 'select_account' })}
             style={{
               width: '100%',
               display: 'flex',

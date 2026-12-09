@@ -73,7 +73,7 @@ export default function ChatWidget() {
   function handleSignIn() {
     const url = new URL(window.location.href);
     url.searchParams.set('chat', 'open');
-    signIn('google', { callbackUrl: url.toString() });
+    signIn('google', { callbackUrl: url.toString() }, { prompt: 'select_account' });
   }
 
   return (

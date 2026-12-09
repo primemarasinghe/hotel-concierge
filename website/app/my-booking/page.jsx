@@ -69,7 +69,7 @@ export default function MyBookingPage() {
                 Sign in with your Google account to view your reservations at Leisureville Sigiriya.
               </p>
               <button
-                onClick={() => signIn('google')}
+                onClick={() => signIn('google', {}, { prompt: 'select_account' })}
                 style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '13px 20px', border: '1.5px solid #E0D5C5', borderRadius: 12, background: '#fff', cursor: 'pointer', fontSize: '0.92rem', fontWeight: 600, color: '#2D1F0A' }}
               >
                 <svg width="18" height="18" viewBox="0 0 48 48">

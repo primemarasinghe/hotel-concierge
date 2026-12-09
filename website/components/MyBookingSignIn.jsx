@@ -42,7 +42,7 @@ export default function MyBookingSignIn({ mode = 'signin' }) {
         </p>
 
         <button
-          onClick={() => signIn('google', { callbackUrl: '/my-booking' })}
+          onClick={() => signIn('google', { callbackUrl: '/my-booking' }, { prompt: 'select_account' })}
           style={{
             width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
             padding: '13px 20px', border: '1.5px solid #E0D5C5', borderRadius: 12,

@@ -114,13 +114,18 @@ function PayNowButton({ slug, reference }) {
         throw new Error(j.detail || "Payment unavailable — please try again.");
       }
       const d = await res.json();
+      const confirmToken = d.confirm_token;
 
       await loadPayHereScript();
 
       window.payhere.onCompleted = async function() {
-        // Auto-confirm the booking immediately — don't wait for IPN
+        // Auto-confirm the booking immediately — don't wait for IPN.
+        // confirm_token is an HMAC issued by the server in /pay; without it the endpoint returns 403.
         try {
-          await fetch(`/api/properties/${slug}/bookings/${reference}/confirm-payment`, { method: "POST" });
+          await fetch(
+            `/api/properties/${slug}/bookings/${reference}/confirm-payment?token=${encodeURIComponent(confirmToken)}`,
+            { method: "POST" },
+          );
         } catch {}
         setLoading(false);
         window.dispatchEvent(new CustomEvent("payhere-success", { detail: { ref: reference } }));

@@ -1,6 +1,7 @@
 import asyncio
 import calendar as cal
 import hashlib
+import hmac as _hmac
 import json
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -548,6 +549,17 @@ def _payhere_hash(merchant_id: str, order_id: str, amount: str, currency: str, s
     return hashlib.md5(raw.encode()).hexdigest().upper()
 
 
+def _confirm_token(reference: str) -> str:
+    """HMAC-SHA256 token that only this server can generate. Ties a booking reference
+    to our jwt_secret so the confirm-payment endpoint can't be called by anyone who
+    only knows the reference."""
+    return _hmac.new(
+        settings.jwt_secret.encode(),
+        f"confirm:{reference}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 @app.get("/api/properties/{slug}/bookings/{reference}/pay")
 def booking_pay_data(reference: str, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
     """Return PayHere payment form data for a pending booking (guest-facing, no auth required)."""
@@ -582,14 +594,27 @@ def booking_pay_data(reference: str, prop: Property = Depends(get_property), db:
         "city": "Sigiriya",
         "country": "Sri Lanka",
         "hash": _payhere_hash(settings.payhere_merchant_id, reference, amount_str, b.currency, settings.payhere_merchant_secret),
+        "confirm_token": _confirm_token(reference),
     }
 
 
 @app.post("/api/properties/{slug}/bookings/{reference}/confirm-payment")
-def booking_confirm_payment(reference: str, background_tasks: BackgroundTasks,
-                            prop: Property = Depends(get_property), db: Session = Depends(get_db)):
+def booking_confirm_payment(
+    reference: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    token: str = Query(...),
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
     """Called by the frontend immediately after PayHere popup onCompleted.
-    Auto-confirms the booking without waiting for IPN (IPN may still fire and is a no-op if already confirmed)."""
+    Requires a server-issued HMAC token (returned from /pay) to prevent
+    unauthenticated callers from confirming bookings without paying."""
+    ok, retry = lookup_limiter.check(_client_ip(request))
+    if not ok:
+        raise HTTPException(429, f"Too many requests — retry in {retry}s")
+    if not _hmac.compare_digest(_confirm_token(reference), token):
+        raise HTTPException(403, "Invalid confirmation token")
     b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
     if not b:
         raise HTTPException(404, "Booking not found")

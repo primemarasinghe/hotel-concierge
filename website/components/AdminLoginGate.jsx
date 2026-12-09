@@ -65,7 +65,7 @@ export default function AdminLoginGate({ unauthorized = false }) {
         )}
 
         <button
-          onClick={() => signIn('google', { callbackUrl: '/admin' })}
+          onClick={() => signIn('google', { callbackUrl: '/admin' }, { prompt: 'select_account' })}
           style={{
             width: '100%',
             display: 'flex',
