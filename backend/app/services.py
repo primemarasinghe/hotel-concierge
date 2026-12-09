@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from .models import (BlockedDate, Booking, Experience, PromoCode, Property, RoomType,
+from .models import (BlockedDate, Booking, Experience, Property, RoomType,
                      SeasonalRate, ServiceRequest, TransferOption, TransferRequest)
 
 REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I
@@ -65,26 +65,6 @@ def validate_occupancy(rt: RoomType, adults: int, children: int, units: int) -> 
         )
 
 
-def validate_promo(db: Session, prop: Property, code: str, nights: int) -> PromoCode:
-    pc = db.scalar(select(PromoCode).where(
-        PromoCode.property_id == prop.id,
-        func.upper(PromoCode.code) == code.strip().upper(),
-        PromoCode.active.is_(True),
-    ))
-    if not pc:
-        raise BookingError(f"Promo code '{code.strip().upper()}' is not valid.")
-    today = today_at(prop)
-    if pc.valid_from and today < pc.valid_from:
-        raise BookingError(f"Code '{pc.code}' is not active yet — it starts on {pc.valid_from}.")
-    if pc.valid_to and today > pc.valid_to:
-        raise BookingError(f"Code '{pc.code}' has expired.")
-    if pc.max_uses is not None and pc.used_count >= pc.max_uses:
-        raise BookingError(f"Code '{pc.code}' has reached its usage limit.")
-    if nights < pc.min_nights:
-        raise BookingError(f"Code '{pc.code}' requires a minimum stay of {pc.min_nights} nights.")
-    return pc
-
-
 def room_type_by_code(db: Session, prop: Property, code: str) -> RoomType:
     term = code.strip().lower()
     rt = db.scalar(select(RoomType).where(RoomType.property_id == prop.id,
@@ -134,8 +114,7 @@ def units_available(db: Session, rt: RoomType, check_in: date, check_out: date,
 
 
 def quote(db: Session, prop: Property, rt: RoomType, check_in: date, check_out: date,
-          adults: int, children: int = 0, units: int = 1, meal_plan: str = "RO",
-          promo_code: str | None = None) -> dict:
+          adults: int, children: int = 0, units: int = 1, meal_plan: str = "RO") -> dict:
     meal_plan = (meal_plan or "RO").upper()
     if meal_plan not in (prop.meal_plans or {"RO": 0}):
         raise BookingError(f"Meal plan '{meal_plan}' not offered. Options: {', '.join(prop.meal_plans)}.")
@@ -161,33 +140,14 @@ def quote(db: Session, prop: Property, rt: RoomType, check_in: date, check_out: 
         raise BookingError(f"A minimum stay of {min_nights_required} nights applies for these dates.")
     subtotal = sum(x["room"] + x["meals"] for x in nightly)
 
-    promo_discount = 0.0
-    promo_label = None
-    if promo_code:
-        pc = validate_promo(db, prop, promo_code, n)
-        if pc.discount_type == "pct":
-            promo_discount = round(subtotal * pc.discount_value / 100, 2)
-        else:
-            promo_discount = round(min(pc.discount_value, subtotal), 2)
-        promo_label = pc.description or (
-            f"{pc.discount_value}% off" if pc.discount_type == "pct"
-            else f"{prop.currency} {pc.discount_value:,.0f} off"
-        )
-
-    discounted = subtotal - promo_discount
-    result = {
+    return {
         "room_type": rt.code, "room_name": rt.name, "nights": n, "units": units,
         "meal_plan": meal_plan, "currency": prop.currency,
         "nightly": nightly,
         "subtotal": round(subtotal, 2), "service_charge": 0, "taxes": 0,
-        "total": round(discounted, 2),
-        "avg_per_night": round(discounted / n, 2),
+        "total": round(subtotal, 2),
+        "avg_per_night": round(subtotal / n, 2),
     }
-    if promo_discount:
-        result["promo_code"] = promo_code.strip().upper()
-        result["promo_discount"] = promo_discount
-        result["promo_label"] = promo_label
-    return result
 
 
 def units_needed(rt: RoomType, adults: int, children: int) -> int | None:
@@ -230,7 +190,7 @@ def search_availability(db: Session, prop: Property, check_in: date, check_out: 
 def create_booking(db: Session, prop: Property, *, room_type_code: str, check_in: date, check_out: date,
                    adults: int, guest_name: str, children: int = 0, units: int = 1, meal_plan: str = "RO",
                    email: str, phone: str, special_requests: str = "", session_id: str | None = None,
-                   source: str = "chat", promo_code: str | None = None) -> Booking:
+                   source: str = "chat") -> Booking:
     validate_stay(prop, check_in, check_out)
     rt = room_type_by_code(db, prop, room_type_code)
     validate_occupancy(rt, adults, children, units)
@@ -239,13 +199,10 @@ def create_booking(db: Session, prop: Property, *, room_type_code: str, check_in
         raise BookingError("Full name, a valid email address and a phone number are required.")
 
     try:
-        # Advisory lock keyed on room_type_id — blocks any concurrent booking for the
-        # same room type until this transaction commits or rolls back. Prevents the race
-        # where two simultaneous requests both pass the availability check and both commit.
         db.execute(text("SELECT pg_advisory_xact_lock(1, :rid)"), {"rid": rt.id})
         if units_available(db, rt, check_in, check_out) < units:
             raise BookingError(f"Sorry, {rt.name} is no longer available for those dates.")
-        q = quote(db, prop, rt, check_in, check_out, adults, children, units, meal_plan, promo_code)
+        q = quote(db, prop, rt, check_in, check_out, adults, children, units, meal_plan)
     except BookingError:
         db.rollback()
         raise
@@ -255,17 +212,9 @@ def create_booking(db: Session, prop: Property, *, room_type_code: str, check_in
         check_in=check_in, check_out=check_out, adults=adults, children=children, units=units,
         meal_plan=q["meal_plan"], total_amount=q["total"], currency=prop.currency,
         status="pending", special_requests=special_requests.strip(), source=source, session_id=session_id,
-        promo_code=promo_code.strip().upper() if promo_code else None,
-        discount_amount=q.get("promo_discount", 0),
+        discount_amount=0,
     )
     db.add(booking)
-    if promo_code:
-        pc = db.scalar(select(PromoCode).where(
-            PromoCode.property_id == prop.id,
-            func.upper(PromoCode.code) == promo_code.strip().upper(),
-        ))
-        if pc:
-            pc.used_count += 1
     db.commit()
     return booking
 
@@ -288,9 +237,6 @@ def booking_summary(b: Booking) -> dict:
         "special_requests": b.special_requests,
         "payment_status": b.payment_status, "payment_id": b.payment_id,
     }
-    if b.promo_code:
-        d["promo_code"] = b.promo_code
-        d["discount_amount"] = b.discount_amount
     return d
 
 

@@ -4802,28 +4802,6 @@ details[open].avail-unavail summary::before { content: "− "; }
   margin: 0;
 }
 
-/* ── Promo codes form ── */
-.promo-form {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 20px;
-}
-.promo-form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px 20px;
-}
-.promo-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
 /* ── Property create form ── */
 .prop-form {
   background: var(--surface);
@@ -4836,6 +4814,14 @@ details[open].avail-unavail summary::before { content: "− "; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 14px 20px;
+}
+.prop-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .adm-field-hint { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--muted); font-family: monospace; }
 .prop-adv-toggle {

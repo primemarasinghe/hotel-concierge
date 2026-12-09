@@ -22,7 +22,7 @@ from . import services as svc
 from .agent import ConciergeAgent
 from .config import settings
 from .db import SessionLocal, get_db, init_db
-from .models import (BlockedDate, Booking, Conversation, Experience, KnowledgeChunk, Message, PromoCode,
+from .models import (BlockedDate, Booking, Conversation, Experience, KnowledgeChunk, Message,
                      Property, RoomType, SeasonalRate, ServiceRequest, TransferOption, TransferRequest)
 from .ratelimit import ip_limiter, login_limiter, lookup_limiter, session_limiter, view_limiter
 
@@ -1584,74 +1584,6 @@ def admin_delete_experience(exp_id: int, prop: Property = Depends(get_property),
     db.delete(e)
     db.commit()
     return {"ok": True}
-
-
-def _promo_out(pc: PromoCode) -> dict:
-    return {
-        "id": pc.id, "code": pc.code, "description": pc.description,
-        "discount_type": pc.discount_type, "discount_value": pc.discount_value,
-        "valid_from": pc.valid_from.isoformat() if pc.valid_from else None,
-        "valid_to": pc.valid_to.isoformat() if pc.valid_to else None,
-        "min_nights": pc.min_nights, "max_uses": pc.max_uses,
-        "used_count": pc.used_count, "active": pc.active,
-        "created_at": pc.created_at.isoformat(),
-    }
-
-
-class PromoIn(BaseModel):
-    code: str = Field(min_length=1, max_length=32)
-    description: str = Field(default="", max_length=200)
-    discount_type: str = Field(pattern="^(pct|fixed)$")
-    discount_value: float = Field(gt=0)
-    valid_from: str | None = None
-    valid_to: str | None = None
-    min_nights: int = Field(1, ge=1)
-    max_uses: int | None = None
-
-
-@app.get("/api/admin/{slug}/promos", dependencies=[admin])
-def admin_list_promos(prop: Property = Depends(get_property), db: Session = Depends(get_db)):
-    rows = db.scalars(select(PromoCode).where(PromoCode.property_id == prop.id)
-                      .order_by(PromoCode.created_at.desc())).all()
-    return [_promo_out(p) for p in rows]
-
-
-@app.post("/api/admin/{slug}/promos", dependencies=[admin])
-def admin_create_promo(body: PromoIn, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
-    existing = db.scalar(select(PromoCode).where(
-        PromoCode.property_id == prop.id,
-        func.upper(PromoCode.code) == body.code.strip().upper(),
-    ))
-    if existing:
-        raise HTTPException(400, f"Code '{body.code.strip().upper()}' already exists for this property.")
-    pc = PromoCode(
-        property_id=prop.id,
-        code=body.code.strip().upper(),
-        description=body.description.strip(),
-        discount_type=body.discount_type,
-        discount_value=body.discount_value,
-        valid_from=date.fromisoformat(body.valid_from) if body.valid_from else None,
-        valid_to=date.fromisoformat(body.valid_to) if body.valid_to else None,
-        min_nights=body.min_nights,
-        max_uses=body.max_uses,
-        active=True,
-    )
-    db.add(pc)
-    db.commit()
-    return _promo_out(pc)
-
-
-@app.patch("/api/admin/{slug}/promos/{code}/toggle", dependencies=[admin])
-def admin_toggle_promo(code: str, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
-    pc = db.scalar(select(PromoCode).where(
-        PromoCode.property_id == prop.id,
-        func.upper(PromoCode.code) == code.strip().upper(),
-    ))
-    if not pc:
-        raise HTTPException(404, "Promo code not found")
-    pc.active = not pc.active
-    db.commit()
-    return _promo_out(pc)
 
 
 # ── Pre-arrival emails ────────────────────────────────────────────────────────
