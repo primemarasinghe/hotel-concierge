@@ -5,7 +5,7 @@ import Link from "next/link";
 
 function ReturnContent() {
   const params = useSearchParams();
-  const ref = params.get("ref") || "";
+  const ref = params.get("payment_ref") || params.get("ref") || "";
 
   return (
     <div className="pay-result-wrap">
@@ -16,10 +16,10 @@ function ReturnContent() {
             <path d="M8 12l3 3 5-5" />
           </svg>
         </div>
-        <h1 className="pay-result-title">Payment submitted</h1>
+        <h1 className="pay-result-title">Booking confirmed</h1>
         {ref && <p className="pay-result-ref">Booking reference: <strong>{ref}</strong></p>}
         <p className="pay-result-body">
-          Your payment has been received. We will send a confirmation email once your booking is verified — usually within a few minutes.
+          Your payment was received and your booking is confirmed. A confirmation email is on its way to you.
         </p>
         <div className="pay-result-actions">
           <Link href="/my-booking" className="pay-result-btn">View my booking</Link>

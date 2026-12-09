@@ -309,8 +309,21 @@ function VoiceBookingDone({ data, accent, slug, onPaymentComplete }) {
       const ph = data.payhere;
       window.payhere.onCompleted = async function() {
         try {
-          await fetch(`/api/properties/${slug}/bookings/${data.reference}/confirm-payment`, { method: "POST" });
-        } catch {}
+          const confirmRes = await fetch(
+            `/api/properties/${slug}/bookings/${data.reference}/confirm-payment?token=${encodeURIComponent(data.payhere?.confirm_token || "")}`,
+            { method: "POST" },
+          );
+          if (!confirmRes.ok) {
+            const j = await confirmRes.json().catch(() => ({}));
+            setPayLoading(false);
+            setPayError(`Payment received but confirmation failed (${j.detail || confirmRes.status}). Reference: ${data.reference} — please contact us if you don't receive a confirmation email.`);
+            return;
+          }
+        } catch {
+          setPayLoading(false);
+          setPayError(`Payment received but couldn't reach the server. Reference: ${data.reference} — please contact us if you don't receive a confirmation email.`);
+          return;
+        }
         setPayLoading(false);
         setPaid(true);
         onPaymentComplete?.();

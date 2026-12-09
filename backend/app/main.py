@@ -2584,26 +2584,27 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                                         parts = b.guest_name.strip().split(" ", 1)
                                         _ret_url, _can_url = _payhere_redirect_urls(b.reference)
                                         ph = {
-                                            "sandbox":     settings.payhere_sandbox,
-                                            "merchant_id": settings.payhere_merchant_id,
-                                            "return_url":  _ret_url,
-                                            "cancel_url":  _can_url,
-                                            "notify_url":  settings.payhere_notify_url,
-                                            "order_id":    b.reference,
-                                            "items":       f"Stay at {prop.name}",
-                                            "currency":    b.currency,
-                                            "amount":      amount_str,
-                                            "first_name":  parts[0],
-                                            "last_name":   parts[1] if len(parts) > 1 else ".",
-                                            "email":       b.email,
-                                            "phone":       b.phone,
-                                            "address":     prop.location,
-                                            "city":        "Sigiriya",
-                                            "country":     "Sri Lanka",
-                                            "hash":        _payhere_hash(
+                                            "sandbox":       settings.payhere_sandbox,
+                                            "merchant_id":   settings.payhere_merchant_id,
+                                            "return_url":    _ret_url,
+                                            "cancel_url":    _can_url,
+                                            "notify_url":    settings.payhere_notify_url,
+                                            "order_id":      b.reference,
+                                            "items":         f"Stay at {prop.name}",
+                                            "currency":      b.currency,
+                                            "amount":        amount_str,
+                                            "first_name":    parts[0],
+                                            "last_name":     parts[1] if len(parts) > 1 else ".",
+                                            "email":         b.email,
+                                            "phone":         b.phone,
+                                            "address":       prop.location,
+                                            "city":          "Sigiriya",
+                                            "country":       "Sri Lanka",
+                                            "hash":          _payhere_hash(
                                                 settings.payhere_merchant_id, b.reference,
                                                 amount_str, b.currency, settings.payhere_merchant_secret,
                                             ),
+                                            "confirm_token": _confirm_token(b.reference),
                                         }
                                         for ev in agent.events:
                                             if ev.get("type") == "booking_created" and \

@@ -122,11 +122,21 @@ function PayNowButton({ slug, reference }) {
         // Auto-confirm the booking immediately — don't wait for IPN.
         // confirm_token is an HMAC issued by the server in /pay; without it the endpoint returns 403.
         try {
-          await fetch(
+          const confirmRes = await fetch(
             `/api/properties/${slug}/bookings/${reference}/confirm-payment?token=${encodeURIComponent(confirmToken)}`,
             { method: "POST" },
           );
-        } catch {}
+          if (!confirmRes.ok) {
+            const j = await confirmRes.json().catch(() => ({}));
+            setLoading(false);
+            setError(`Payment received but booking confirmation failed (${j.detail || confirmRes.status}). Your reference is ${reference} — please contact us if you don't receive a confirmation email.`);
+            return;
+          }
+        } catch {
+          setLoading(false);
+          setError(`Payment received but we couldn't reach the server to confirm your booking. Your reference is ${reference} — please contact us if you don't receive a confirmation email.`);
+          return;
+        }
         setLoading(false);
         window.dispatchEvent(new CustomEvent("payhere-success", { detail: { ref: reference } }));
       };
