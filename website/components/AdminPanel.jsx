@@ -3222,6 +3222,10 @@ const [currency,    setCurrency]    = useState("USD");
   const [refreshing,  setRefreshing]  = useState(false);
   const [tick,        setTick]        = useState(0);
   const [bookingJump, setBookingJump] = useState("");
+  const [notifs,      setNotifs]      = useState([]);
+  const [unread,      setUnread]      = useState(0);
+  const [notifsOpen,  setNotifsOpen]  = useState(false);
+  const notifRef = useRef(null);
   const toast = useToast();
 
   const a = adminApiClient;
@@ -3232,6 +3236,15 @@ const [currency,    setCurrency]    = useState("USD");
       setHandoffs(s.open_handoffs);
       setPending(s.pending);
 setLastRefresh(Date.now());
+    }).catch(() => {});
+  }, [a, slug]);
+
+  const loadNotifs = useCallback(() => {
+    if (!slug) return;
+    a.notifications(slug).then(items => {
+      setNotifs(items);
+      const lastSeen = localStorage.getItem(`notif_seen_${slug}`) || '1970-01-01T00:00:00.000Z';
+      setUnread(items.filter(n => n.created_at > lastSeen).length);
     }).catch(() => {});
   }, [a, slug]);
 
@@ -3254,6 +3267,21 @@ setLastRefresh(Date.now());
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [slug, refreshBadges]);
+
+  // Poll notifications every 30 s
+  useEffect(() => {
+    loadNotifs();
+    const id = setInterval(() => { if (!document.hidden) loadNotifs(); }, POLL_MS);
+    return () => clearInterval(id);
+  }, [slug, loadNotifs]);
+
+  // Close notification panel on outside click
+  useEffect(() => {
+    if (!notifsOpen) return;
+    const handler = e => { if (notifRef.current && !notifRef.current.contains(e.target)) setNotifsOpen(false); };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [notifsOpen]);
 
   // Tick every 15 s so timeSince() stays fresh
   useEffect(() => {
@@ -3312,7 +3340,7 @@ setLastRefresh(Date.now());
         </div>
 
         {/* Navigation */}
-        <nav className="adm-sidebar-nav" aria-label="Admin navigation">
+        <nav className="adm-sidebar-nav" aria-label="Admin navigation" ref={notifRef}>
           {NAV_GROUPS.map(group => (
             <div key={group.label} className="adm-nav-group">
               <span className="adm-nav-group-label">{group.label}</span>
@@ -3331,6 +3359,68 @@ setLastRefresh(Date.now());
                   {id === "conversations" && handoffs > 0 && <span className="badge">{handoffs}</span>}
                 </button>
               ))}
+
+              {/* Notifications — injected after Operations items */}
+              {group.label === "Operations" && (
+                <>
+                  <button
+                    className={`adm-nav-item${notifsOpen ? " adm-nav-active" : ""}`}
+                    onClick={() => {
+                      const opening = !notifsOpen;
+                      setNotifsOpen(opening);
+                      if (opening) {
+                        localStorage.setItem(`notif_seen_${slug}`, new Date().toISOString());
+                        setUnread(0);
+                      }
+                    }}
+                    aria-expanded={notifsOpen}
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                    <span>Notifications</span>
+                    {unread > 0 && <span className="badge" style={{ background: '#EF4444' }}>{unread > 9 ? '9+' : unread}</span>}
+                  </button>
+
+                  {notifsOpen && (
+                    <div className="adm-notif-panel">
+                      <div className="adm-notif-panel-hd">
+                        <span>Recent Bookings</span>
+                        <span className="adm-notif-panel-sub">last 48 hrs</span>
+                      </div>
+                      {notifs.length === 0 ? (
+                        <div className="adm-notif-empty">No bookings in the last 48 hours.</div>
+                      ) : (
+                        <div className="adm-notif-list">
+                          {notifs.map(n => {
+                            const statusColor = n.status === 'confirmed' ? '#4ADE80' : n.status === 'cancelled' ? '#F87171' : '#FCD34D';
+                            return (
+                              <button
+                                key={n.reference}
+                                className="adm-notif-item"
+                                onClick={() => { setBookingJump(n.reference); setTab("bookings"); setNotifsOpen(false); }}
+                              >
+                                <div className="adm-notif-item-top">
+                                  <span className="adm-notif-guest">{n.guest_name}</span>
+                                  <span className="adm-notif-ref">{n.reference}</span>
+                                </div>
+                                <div className="adm-notif-item-bot">
+                                  <span className="adm-notif-room">{n.room}</span>
+                                  <span className="adm-notif-dot-sep">·</span>
+                                  <span style={{ color: statusColor, fontSize: '0.7rem', fontWeight: 600, textTransform: 'capitalize' }}>{n.status}</span>
+                                  <span className="adm-notif-dot-sep">·</span>
+                                  <span className="adm-notif-time">{timeSince(new Date(n.created_at).getTime())}</span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           ))}
         </nav>

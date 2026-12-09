@@ -4228,6 +4228,47 @@ details[open].avail-unavail summary::before { content: "− "; }
   letter-spacing: 0.01em;
 }
 
+/* ── Notifications nav item + inline panel ── */
+.adm-notif-panel {
+  margin: 4px 12px 8px;
+  background: rgba(0,0,0,0.25);
+  border: 1px solid rgba(212,168,67,0.12);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.adm-notif-panel-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  font: 600 0.78rem/1 var(--ui);
+  color: #F5EDD9;
+}
+.adm-notif-panel-sub { font: 400 0.68rem/1 var(--ui); color: rgba(255,255,255,0.35); }
+.adm-notif-empty { padding: 14px 12px; font: 400 0.76rem/1.5 var(--ui); color: rgba(255,255,255,0.35); text-align: center; }
+.adm-notif-list { max-height: 280px; overflow-y: auto; }
+.adm-notif-item {
+  width: 100%;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 9px 12px;
+  border: none; border-bottom: 1px solid rgba(255,255,255,0.05);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s;
+}
+.adm-notif-item:last-child { border-bottom: none; }
+.adm-notif-item:hover { background: rgba(212,168,67,0.08); }
+.adm-notif-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.adm-notif-guest { font: 600 0.78rem/1 var(--ui); color: #F5EDD9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-notif-ref { font: 500 0.65rem/1 monospace; color: #D4A843; opacity: 0.75; flex-shrink: 0; }
+.adm-notif-item-bot { display: flex; align-items: center; gap: 4px; }
+.adm-notif-room { font: 400 0.7rem/1 var(--ui); color: rgba(255,255,255,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+.adm-notif-dot-sep { color: rgba(255,255,255,0.2); font-size: 0.65rem; }
+.adm-notif-time { font: 400 0.68rem/1 var(--ui); color: rgba(255,255,255,0.3); margin-left: auto; white-space: nowrap; }
+
 /* Property block */
 .adm-sidebar-prop {
   display: flex;

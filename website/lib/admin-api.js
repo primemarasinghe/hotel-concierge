@@ -90,6 +90,7 @@ export const adminApiClient = {
     const qs = p.toString();
     return request(`/api/admin/${slug}/analytics${qs ? '?' + qs : ''}`);
   },
+  notifications:  (slug, since) => request(`/api/admin/${slug}/notifications${since ? '?since=' + encodeURIComponent(since) : ''}`),
   experiences:    (slug) => request(`/api/admin/${slug}/experiences`),
   createExperience: (slug, body) => request(`/api/admin/${slug}/experiences`, { method: "POST", body }),
   updateExperience: (slug, id, body) => request(`/api/admin/${slug}/experiences/${id}`, { method: "PATCH", body }),

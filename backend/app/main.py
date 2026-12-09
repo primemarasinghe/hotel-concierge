@@ -1670,6 +1670,31 @@ def admin_pre_arrival_pending(prop: Property = Depends(get_property), db: Sessio
     return {"pending": count}
 
 
+@app.get("/api/admin/{slug}/notifications", dependencies=[admin])
+def admin_notifications(
+    since: datetime | None = Query(None),
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    cutoff = since or (datetime.now(timezone.utc) - timedelta(hours=48))
+    rows = db.scalars(
+        select(Booking)
+        .where(Booking.property_id == prop.id, Booking.created_at >= cutoff)
+        .order_by(Booking.created_at.desc())
+        .limit(20)
+    ).all()
+    return [{
+        "reference":  b.reference,
+        "guest_name": b.guest_name,
+        "status":     b.status,
+        "amount":     float(b.total_amount),
+        "currency":   b.currency,
+        "created_at": b.created_at.isoformat(),
+        "check_in":   b.check_in.isoformat(),
+        "room":       b.room_type.name if b.room_type else "",
+    } for b in rows]
+
+
 @app.post("/api/admin/{slug}/pre-arrival/send", dependencies=[admin])
 def admin_send_pre_arrival(prop: Property = Depends(get_property), db: Session = Depends(get_db)):
     today = svc.today_at(prop)
