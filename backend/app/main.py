@@ -549,6 +549,19 @@ def _payhere_hash(merchant_id: str, order_id: str, amount: str, currency: str, s
     return hashlib.md5(raw.encode()).hexdigest().upper()
 
 
+def _payhere_redirect_urls(reference: str) -> tuple[str, str]:
+    base = settings.app_url.rstrip("/")
+    ret = settings.payhere_return_url or (f"{base}/payment/return" if base else "")
+    can = settings.payhere_cancel_url or (f"{base}/payment/cancel" if base else "")
+    if not ret or not can:
+        raise HTTPException(
+            500,
+            "Payment redirect URLs not configured. "
+            "Set APP_URL (or PAYHERE_RETURN_URL / PAYHERE_CANCEL_URL) in .env",
+        )
+    return f"{ret}?payment_ref={reference}", f"{can}?payment_ref={reference}"
+
+
 def _confirm_token(reference: str) -> str:
     """HMAC-SHA256 token that only this server can generate. Ties a booking reference
     to our jwt_secret so the confirm-payment endpoint can't be called by anyone who
@@ -575,12 +588,13 @@ def booking_pay_data(reference: str, prop: Property = Depends(get_property), db:
     parts = b.guest_name.strip().split(" ", 1)
     first_name = parts[0]
     last_name = parts[1] if len(parts) > 1 else "."
+    return_url, cancel_url = _payhere_redirect_urls(reference)
 
     return {
         "sandbox": settings.payhere_sandbox,
         "merchant_id": settings.payhere_merchant_id,
-        "return_url": f"{settings.payhere_return_url}?payment_ref={reference}",
-        "cancel_url": f"{settings.payhere_cancel_url}?payment_ref={reference}",
+        "return_url": return_url,
+        "cancel_url": cancel_url,
         "notify_url": settings.payhere_notify_url,
         "order_id": reference,
         "items": f"Stay at {prop.name}",
@@ -2564,11 +2578,12 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                                         # no email at creation — confirmation email fires after payment.
                                         amount_str = f"{b.total_amount:.2f}"
                                         parts = b.guest_name.strip().split(" ", 1)
+                                        _ret_url, _can_url = _payhere_redirect_urls(b.reference)
                                         ph = {
                                             "sandbox":     settings.payhere_sandbox,
                                             "merchant_id": settings.payhere_merchant_id,
-                                            "return_url":  f"{settings.payhere_return_url}?payment_ref={b.reference}",
-                                            "cancel_url":  f"{settings.payhere_cancel_url}?payment_ref={b.reference}",
+                                            "return_url":  _ret_url,
+                                            "cancel_url":  _can_url,
                                             "notify_url":  settings.payhere_notify_url,
                                             "order_id":    b.reference,
                                             "items":       f"Stay at {prop.name}",
