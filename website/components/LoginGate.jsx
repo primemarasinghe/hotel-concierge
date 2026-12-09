@@ -19,7 +19,7 @@ export default function LoginGate() {
           AI Concierge
         </span>
         <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 'clamp(1.8rem, 4vw, 2.4rem)', fontWeight: 700, color: '#FFFFFF', margin: '0 0 10px' }}>
-          Chat with Siri
+          Chat with AI Chatbot
         </h1>
         <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1.6 }}>
           Check availability, get a quote, and book your stay — instantly.
@@ -54,7 +54,7 @@ export default function LoginGate() {
             Sign in to book
           </h2>
           <p style={{ fontSize: '0.9rem', color: '#6B7280', lineHeight: 1.6, margin: '0 0 32px' }}>
-            Sign in with your Google account to chat with Siri and complete your booking at Leisureville Sigiriya.
+            Sign in with your Google account to chat with our AI Chatbot and complete your booking at Leisureville Sigiriya.
           </p>
 
           <button
