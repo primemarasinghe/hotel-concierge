@@ -627,10 +627,8 @@ def booking_confirm_payment(
 ):
     """Called by the frontend immediately after PayHere popup onCompleted.
     Requires a server-issued HMAC token (returned from /pay) to prevent
-    unauthenticated callers from confirming bookings without paying."""
-    ok, retry = lookup_limiter.check(_client_ip(request))
-    if not ok:
-        raise HTTPException(429, f"Too many requests — retry in {retry}s")
+    unauthenticated callers from confirming bookings without paying.
+    No rate limit needed — the HMAC is reference-specific and unforgeable."""
     if not _hmac.compare_digest(_confirm_token(reference), token):
         raise HTTPException(403, "Invalid confirmation token")
     b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
@@ -2522,7 +2520,7 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
 7. Never say "fill in your details below" — always say "the form is on screen".
 8. PAYMENT REQUIRED: When create_reservation returns payment_required=true, you MUST say exactly: "Your booking is reserved. To confirm it, please complete the payment using the button on screen — your booking will be confirmed automatically once payment is done." Say nothing else about the booking until payment is complete.
 9. FORM SUBMITTED: When you receive a message starting with [FORM_SUBMITTED], the guest has already filled the form themselves. Do NOT call prefill_guest_details. Do NOT say anything about editing or checking details. IMMEDIATELY and SILENTLY call create_reservation with the name, email and phone from that message. Your only spoken response after create_reservation succeeds is about the booking confirmation (or payment if required).
-10. BOOKING INTENT — CRITICAL: The instant a guest says ANYTHING about booking, reserving, staying, or checking availability — your VERY FIRST action before saying a single word must be to call show_date_picker. Do not ask about room type first. Do not greet them again. Call show_date_picker FIRST, then say: "The calendar is on screen — pick your dates, or just tell me when you'd like to check in and out." After receiving dates (verbally or via [DATE_SELECTED]), confirm: "That's [N] nights, checking in [day] and checking out [day] — shall I check availability?" Wait for yes before calling check_availability. If no rooms available, call show_date_picker again and say: "No rooms for those dates — the calendar is back, please pick different dates."
+10. BOOKING INTENT — CRITICAL: The instant a guest says ANYTHING about making a NEW booking, reserving, staying, or checking availability — AND they are NOT asking about an existing reservation — your VERY FIRST action before saying a single word must be to call show_date_picker. Do not ask about room type first. Do not greet them again. Call show_date_picker FIRST, then say: "The calendar is on screen — pick your dates, or just tell me when you'd like to check in and out." After receiving dates (verbally or via [DATE_SELECTED]), confirm: "That's [N] nights, checking in [day] and checking out [day] — shall I check availability?" Wait for yes before calling check_availability. If no rooms available, call show_date_picker again and say: "No rooms for those dates — the calendar is back, please pick different dates." IMPORTANT: Do NOT call show_date_picker when the guest is asking about an existing booking (lookup, modify, cancel, questions about their reservation).
 11. PAYMENT COMPLETED: When you receive a message starting with [PAYMENT_COMPLETED], immediately say: "Your payment is done and your booking is confirmed! You'll receive a confirmation email shortly. Is there anything else I can help you with?"
 """ + (f'\n12. GUEST EMAIL: The guest\'s email is "{guest_email}". It is pre-filled automatically and CANNOT be changed. NEVER ask the guest for their email address. Only ask for their full name and phone number.' if guest_email else "")
     prop.assistant_name = _chat_name  # restore
@@ -2654,6 +2652,10 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
                         "output": json.dumps(result),
                     },
                 }))
+                # Small delay so any in-flight response.cancel from the client
+                # is processed before we request a new response — avoids the
+                # "already has an active response" race condition.
+                await asyncio.sleep(0.05)
                 await oai_ws.send(json.dumps({"type": "response.create"}))
 
             async def _from_browser():

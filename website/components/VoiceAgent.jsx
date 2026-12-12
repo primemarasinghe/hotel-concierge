@@ -103,10 +103,12 @@ function VoiceQuoteCard({ data, accent, onConfirm }) {
 }
 
 function VoiceGuestForm({ accent, onSubmit, prefill = {}, lockedEmail = null }) {
-  const [name,  setName]  = useState(prefill.name  || "");
-  const [phone, setPhone] = useState(prefill.phone || "");
-  const [errs,  setErrs]  = useState({});
-  const [done,  setDone]  = useState(false);
+  const [name,         setName]         = useState(prefill.name  || "");
+  const [email,        setEmail]        = useState(prefill.email || "");
+  const [emailConfirm, setEmailConfirm] = useState("");
+  const [phone,        setPhone]        = useState(prefill.phone || "");
+  const [errs,         setErrs]         = useState({});
+  const [done,         setDone]         = useState(false);
 
   // Sync when new prefill data arrives (AI heard more details) — email is never updated from prefill
   useEffect(() => {
@@ -117,6 +119,10 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {}, lockedEmail = null }) 
   function validate() {
     const e = {};
     if (name.trim().length < 2) e.name = "Enter your full name";
+    if (!lockedEmail) {
+      if (!/\S+@\S+\.\S+/.test(email)) e.email = "Enter a valid email address";
+      else if (email !== emailConfirm)  e.emailConfirm = "Emails do not match";
+    }
     if (phone.trim().replace(/\D/g, "").length < 7) e.phone = "Enter a valid phone number";
     return e;
   }
@@ -126,7 +132,7 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {}, lockedEmail = null }) 
     setErrs(e);
     if (Object.keys(e).length) return;
     setDone(true);
-    onSubmit(name.trim(), lockedEmail || "", phone.trim());
+    onSubmit(name.trim(), lockedEmail || email.trim(), phone.trim());
   }
 
   if (done) {
@@ -157,7 +163,22 @@ function VoiceGuestForm({ accent, onSubmit, prefill = {}, lockedEmail = null }) 
           <label>Email</label>
           <div className="va-locked-email">{lockedEmail}</div>
         </div>
-      ) : null}
+      ) : (
+        <>
+          <div className="va-form-field">
+            <label htmlFor="va-email">Email Address</label>
+            <input id="va-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
+              placeholder="you@example.com" autoComplete="email" />
+            {errs.email && <span className="va-form-err">{errs.email}</span>}
+          </div>
+          <div className="va-form-field">
+            <label htmlFor="va-email-confirm">Confirm Email</label>
+            <input id="va-email-confirm" type="email" value={emailConfirm} onChange={e => setEmailConfirm(e.target.value)}
+              placeholder="Re-enter your email" autoComplete="off" />
+            {errs.emailConfirm && <span className="va-form-err">{errs.emailConfirm}</span>}
+          </div>
+        </>
+      )}
       <div className="va-form-field">
         <label htmlFor="va-phone">Phone</label>
         <input id="va-phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)}
@@ -654,8 +675,9 @@ export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
 
       case "error": {
         const msg = ev.error?.message || "";
-        // Suppress spurious cancel errors — they don't affect the session
+        // Suppress transient race-condition errors — session continues fine
         if (msg.toLowerCase().includes("no active response")) break;
+        if (msg.toLowerCase().includes("already has an active response")) break;
         setError(msg || "Something went wrong.");
         setStatus("idle");
         break;

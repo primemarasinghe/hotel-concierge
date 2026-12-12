@@ -387,6 +387,124 @@ function TransferOptionsCard({ data, onSend }) {
   );
 }
 
+/* ── Inline date picker ─────────────────────────────────────────── */
+const _CAL_MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const _CAL_DOWS   = ["Su","Mo","Tu","We","Th","Fr","Sa"];
+function _buildCal(year, month) {
+  const firstDow = new Date(year, month, 1).getDay();
+  const days = new Date(year, month + 1, 0).getDate();
+  const cells = Array(firstDow).fill(null);
+  for (let d = 1; d <= days; d++)
+    cells.push(`${year}-${String(month + 1).padStart(2,"0")}-${String(d).padStart(2,"0")}`);
+  return cells;
+}
+
+function DatePickerCard({ onSend, slug }) {
+  const now      = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const maxDate  = new Date(now); maxDate.setDate(now.getDate() + 13);
+  const maxIso   = maxDate.toISOString().slice(0, 10);
+
+  const [vy, setVy]           = useState(now.getFullYear());
+  const [vm, setVm]           = useState(now.getMonth());
+  const [start, setStart]     = useState(null);
+  const [end, setEnd]         = useState(null);
+  const [hover, setHover]     = useState(null);
+  const [busy, setBusy]       = useState(new Set());
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!slug) return;
+    fetch(`/api/properties/${slug}/voice/busy-dates?from_date=${todayIso}&to_date=${maxIso}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.busy) setBusy(new Set(d.busy)); })
+      .catch(() => {});
+  }, [slug]); // eslint-disable-line
+
+  const maxDateObj = new Date(maxIso);
+  const canPrev = vy > now.getFullYear() || (vy === now.getFullYear() && vm > now.getMonth());
+  const canNext = vy < maxDateObj.getFullYear() || (vy === maxDateObj.getFullYear() && vm < maxDateObj.getMonth());
+  function prevMonth() { if (vm === 0) { setVm(11); setVy(vy-1); } else setVm(vm-1); }
+  function nextMonth() { if (vm === 11) { setVm(0); setVy(vy+1); } else setVm(vm+1); }
+
+  function pick(iso) {
+    if (!start || end) { setStart(iso); setEnd(null); return; }
+    if (iso === start) { setStart(null); return; }
+    const [ci, co] = iso < start ? [iso, start] : [start, iso];
+    setEnd(co);
+    const nights = Math.round((new Date(co) - new Date(ci)) / 86400000);
+    const fmt = d => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    setSubmitted(true);
+    onSend(`Check-in: ${fmt(ci)}, Check-out: ${fmt(co)} (${nights} night${nights !== 1 ? "s" : ""})`);
+  }
+
+  function fmtD(iso) {
+    return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  if (submitted) {
+    return (
+      <div className="guest-form-card guest-form-done">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        Dates selected
+      </div>
+    );
+  }
+
+  const cells  = _buildCal(vy, vm);
+  const effEnd = end || hover;
+  const rLo = start && effEnd ? (start < effEnd ? start : effEnd) : null;
+  const rHi = start && effEnd ? (start < effEnd ? effEnd : start) : null;
+
+  return (
+    <div className="guest-form-card" style={{ padding: "14px 16px" }}>
+      <p className="guest-form-title" style={{ marginBottom: 10 }}>Pick your dates</p>
+      <div className="drp-nav">
+        <button type="button" className="drp-nav-btn" onClick={prevMonth} disabled={!canPrev} aria-label="Previous month">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <span className="drp-month-label">{_CAL_MONTHS[vm]} {vy}</span>
+        <button type="button" className="drp-nav-btn" onClick={nextMonth} disabled={!canNext} aria-label="Next month">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div className="drp-grid">
+        {_CAL_DOWS.map(d => <div key={d} className="drp-dow">{d}</div>)}
+        {cells.map((iso, idx) => {
+          if (!iso) return <div key={`e${idx}`} className="drp-empty" />;
+          const isFull   = busy.has(iso) && iso >= todayIso && iso <= maxIso;
+          const disabled = iso < todayIso || iso > maxIso || isFull;
+          const isSel    = iso === start || iso === end;
+          const inRng    = rLo && rHi && iso > rLo && iso < rHi;
+          return (
+            <button
+              key={iso}
+              type="button"
+              disabled={disabled}
+              className={`drp-day${disabled && !isFull ? " drp-past" : ""}${isFull ? " drp-full" : ""}${isSel ? " drp-sel" : ""}${inRng ? " drp-rng" : ""}`}
+              onClick={() => !disabled && pick(iso)}
+              onMouseEnter={() => start && !end && !disabled && setHover(iso)}
+              onMouseLeave={() => setHover(null)}
+              aria-label={iso}
+              aria-pressed={isSel}
+            >
+              {parseInt(iso.slice(8), 10)}
+            </button>
+          );
+        })}
+      </div>
+      <div className="drp-legend">
+        <span className="drp-legend-item"><span className="drp-legend-dot drp-legend-full"/>Fully booked</span>
+      </div>
+      <div className="drp-footer">
+        <span className="drp-hint">
+          {!start ? "Select check-in date" : !end ? `${fmtD(start)} → select check-out` : `${fmtD(start)} – ${fmtD(end)}`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState(guestEmail || "");
@@ -495,6 +613,9 @@ export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = 
   }
   if (event.type === "guest_details_form") {
     return <GuestDetailsCard inline onSend={onSend} guestEmail={guestEmail} />;
+  }
+  if (event.type === "date_picker") {
+    return <DatePickerCard onSend={onSend} slug={slug} />;
   }
 
   if (event.type === "booking_created" || event.type === "booking_modified") {

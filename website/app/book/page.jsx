@@ -1,22 +1,8 @@
-import { getServerSession } from 'next-auth';
-import { redirect } from 'next/navigation';
-import { authOptions } from '../../lib/auth';
-import LoginGate from '../../components/LoginGate';
 import BookPageClient from '../../components/BookPageClient';
 
 export const metadata = { title: 'Book a Stay — Leisureville Sigiriya' };
 
-export default async function BookPage() {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    return <LoginGate />;
-  }
-
-  if (session.user?.isAdmin) {
-    redirect('/admin');
-  }
-
+export default function BookPage() {
   return (
     <div style={{ minHeight: '100dvh', background: '#FAF7F2', display: 'flex', flexDirection: 'column' }}>
       <div style={{
@@ -28,14 +14,14 @@ export default async function BookPage() {
           AI Concierge
         </span>
         <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 'clamp(1.8rem, 4vw, 2.4rem)', fontWeight: 700, color: '#FFFFFF', margin: '0 0 10px' }}>
-          Chat with Siri
+          Chat with AI Chatbot
         </h1>
         <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)', margin: 0, lineHeight: 1.6 }}>
           Check availability, get a quote, and book your stay — instantly.
         </p>
       </div>
 
-      <BookPageClient guestEmail={session.user?.email ?? null} />
+      <BookPageClient />
     </div>
   );
 }

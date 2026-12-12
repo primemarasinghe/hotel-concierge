@@ -122,6 +122,10 @@ class ConciergeAgent:
         self.events.append({"type": "room_cards", "data": {"rooms": rooms, "currency": self.prop.currency}})
         return [{k: v for k, v in r.items() if k not in {"image_url", "rate_from", "currency"}} for r in rooms]
 
+    def _show_date_picker(self):
+        self.events.append({"type": "date_picker", "data": {}})
+        return {"ok": True}
+
     def _search_knowledge(self, query):
         return rag.search(self.db, self.prop, query)
 
@@ -279,6 +283,7 @@ class ConciergeAgent:
     def tools(self) -> list[StructuredTool]:
         spec = [
             ("list_room_types", self._list_room_types, NoArgs, "Room/unit types with descriptions, capacity, amenities and starting rates."),
+            ("show_date_picker", self._show_date_picker, NoArgs, "Open an interactive date-range calendar so the guest can pick check-in and check-out dates. Call this whenever you need dates from the guest."),
             ("search_knowledge", self._search_knowledge, KnowledgeArgs, "Search property FAQs, policies, facilities, dining, location and directions."),
             ("check_availability", self._check_availability, StayArgs, "Check which room types are free for dates and party size, with total prices."),
             ("get_quote", self._get_quote, QuoteArgs, "Detailed price breakdown for a specific room type and stay."),
@@ -336,10 +341,14 @@ Rules:
 2a. Booking window — VERY IMPORTANT: Our online system only accepts new reservations for stays that begin within the next 14 days (today is {today:%d %B %Y}; the last bookable check-in is {booking_cutoff:%d %B %Y}). If the guest asks to book any dates beyond {booking_cutoff:%d %B %Y}, do NOT call check_availability, get_quote or create_reservation. Instead reply warmly like this (adapt naturally, don't copy word-for-word): "That sounds like a wonderful trip! Our online booking is currently open for the next two weeks only — right up to {booking_cutoff:%d %B %Y}. Pop back closer to [their requested date] and I'll get everything sorted for you in a flash! In the meantime, I'm happy to answer any questions about the property." Keep the tone warm and brief. Never apologise more than once.
 3. Reservation confirmation flow — follow this EXACTLY and do not deviate:
 
+   *** BOOKING INTENT (no room named yet) — HIGHEST PRIORITY ***
+   The instant a guest expresses any intent to make a NEW booking, stay, reserve, or check availability — WITHOUT naming a specific room type, AND the guest is NOT asking about an existing booking — your VERY FIRST action must be to call show_date_picker (and ONLY show_date_picker, do NOT call list_room_types). Then say ONE brief friendly line only, e.g. "Sure! Please select your dates on the calendar and I'll show you which rooms are available." Do NOT list room types, room names, or prices in text. Do NOT call list_room_types.
+   IMPORTANT: Do NOT call show_date_picker when the guest is asking about an existing booking (lookup, modify, cancel, question about their reservation). show_date_picker is ONLY for new reservations.
+
    *** ROOM PRE-SELECTED PATH (highest priority) ***
    If the guest's VERY FIRST message in this conversation names a specific room type (e.g. "I'd like to book the Bedroom 2"), the room is already chosen. Follow this exact sequence:
-   1. Ask for DATES ONLY in one short message. Do NOT ask for guest count — assume 1 adult.
-   2. Once you have dates, call request_guest_details immediately — the form appears on screen. Reply with ONE brief line only, e.g. "Great! Please fill in your details below."
+   1. Call show_date_picker immediately. Say ONE short line, e.g. "Great choice! Pick your dates on the calendar."
+   2. Once you have dates, call request_guest_details immediately — the form appears on screen. Reply with ONE brief line only, e.g. "Please fill in your details below."
    3. When the guest submits the form (you receive a message starting with "Name:"), extract name/email/phone from it.
    4. Call get_quote for the named room with dates and guest count.
    5. If get_quote returns units_free=0, the room is fully booked; call check_availability to show alternatives.
@@ -347,9 +356,9 @@ Rules:
    - NEVER call check_availability in steps 1–4 above.
    - Skip steps A2 and A3 of the standard flow entirely.
 
-   Standard flow (no room named yet):
+   Standard flow (guest picked dates from calendar or typed them, but no room selected — only applies to NEW bookings, never to lookups/enquiries about existing bookings):
    Step A. Collect information in this strict order:
-     A1. If you do not have check-in and check-out dates, ask for DATES ONLY in a single short message.
+     A1. If you do not have check-in and check-out dates AND the guest is making a new booking, call show_date_picker and say "Pick your dates on the calendar above."
      A2. Once you have dates (and guest count if mentioned), call check_availability. The availability card is shown automatically — the guest can see all room names, prices, and details. NEVER repeat room names, prices, or descriptions in your text. ONE brief sentence only, e.g. "Here are the available rooms:". Do NOT ask for {_dp} here.
      A3. When the guest selects a room ("I'd like to book the [Room]..."), reply with ONE brief acknowledgment only, e.g. "Great choice! Please fill in your details below." The guest details form appears automatically — do NOT ask for {_dp} in text.
    Step B. Once you have dates, room type, guest count, {_dp} — call get_quote FIRST, then reply. The booking summary card is shown automatically — do NOT repeat any details in text. Your entire text reply must be ONLY the confirmation question: "Shall I confirm this booking?"
