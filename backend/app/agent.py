@@ -106,9 +106,10 @@ NEEDS_CONFIRM = {"error": "Not executed: summarise the details and total for the
 
 
 class ConciergeAgent:
-    def __init__(self, db: Session, prop: Property, conversation: Conversation):
+    def __init__(self, db: Session, prop: Property, conversation: Conversation, session_start: int | None = None):
         self.db, self.prop, self.conv = db, prop, conversation
-        self.events: list[dict] = []      # structured results for the UI (booking cards etc.)
+        self.session_start = session_start  # number of DB messages that existed when the widget opened
+        self.events: list[dict] = []
         self.tools_used: list[str] = []
 
     # --- tool implementations (closures over db/property) ---
@@ -283,7 +284,7 @@ class ConciergeAgent:
     def tools(self) -> list[StructuredTool]:
         spec = [
             ("list_room_types", self._list_room_types, NoArgs, "Room/unit types with descriptions, capacity, amenities and starting rates."),
-            ("show_date_picker", self._show_date_picker, NoArgs, "Open an interactive date-range calendar so the guest can pick check-in and check-out dates. Call this whenever you need dates from the guest."),
+            ("show_date_picker", self._show_date_picker, NoArgs, "Open an interactive date-range calendar so the guest can pick check-in and check-out dates. ONLY call this when you do NOT yet have both check-in and check-out dates. NEVER call this if the guest's message already contains 'Check-in:' and 'Check-out:' dates, or if check_availability has already been called this session."),
             ("search_knowledge", self._search_knowledge, KnowledgeArgs, "Search property FAQs, policies, facilities, dining, location and directions."),
             ("check_availability", self._check_availability, StayArgs, "Check which room types are free for dates and party size, with total prices."),
             ("get_quote", self._get_quote, QuoteArgs, "Detailed price breakdown for a specific room type and stay."),
@@ -343,6 +344,8 @@ Rules:
 
    *** BOOKING INTENT (no room named yet) — HIGHEST PRIORITY ***
    The instant a guest expresses any intent to make a NEW booking, stay, reserve, or check availability — WITHOUT naming a specific room type, AND the guest is NOT asking about an existing booking — your VERY FIRST action must be to call show_date_picker (and ONLY show_date_picker, do NOT call list_room_types). Then say ONE brief friendly line only, e.g. "Sure! Please select your dates on the calendar and I'll show you which rooms are available." Do NOT list room types, room names, or prices in text. Do NOT call list_room_types.
+   CRITICAL — TOOL CALL IS MANDATORY: You MUST actually invoke the show_date_picker tool every single time booking intent appears — even if conversation history already contains a previous booking exchange or a previous "Sure! Please select your dates" reply. Never produce that response text without calling the tool first. Generating the text without the tool call is a critical violation — the calendar will not appear on screen and the guest cannot proceed.
+   EXCEPTION — DO NOT CALL show_date_picker if the guest's message already contains both "Check-in:" and "Check-out:" (this means the guest already used the calendar widget and selected dates). In that case, extract the dates directly from the message, ask for the number of adults if not yet known, and proceed to check_availability. Never show the calendar again after dates have already been provided.
    IMPORTANT: Do NOT call show_date_picker when the guest is asking about an existing booking (lookup, modify, cancel, question about their reservation). show_date_picker is ONLY for new reservations.
 
    *** ROOM PRE-SELECTED PATH (highest priority) ***
@@ -358,8 +361,9 @@ Rules:
 
    Standard flow (guest picked dates from calendar or typed them, but no room selected — only applies to NEW bookings, never to lookups/enquiries about existing bookings):
    Step A. Collect information in this strict order:
-     A1. If you do not have check-in and check-out dates AND the guest is making a new booking, call show_date_picker and say "Pick your dates on the calendar above."
+     A1. If you do not have check-in and check-out dates AND the guest is making a new booking, call the show_date_picker TOOL (mandatory — do not produce the response text without the tool call) and say "Pick your dates on the calendar above."
      A2. Once you have dates (and guest count if mentioned), call check_availability. The availability card is shown automatically — the guest can see all room names, prices, and details. NEVER repeat room names, prices, or descriptions in your text. ONE brief sentence only, e.g. "Here are the available rooms:". Do NOT ask for {_dp} here.
+     A2a. NO AVAILABILITY: If check_availability returns no available rooms, do NOT call show_date_picker automatically. A "Pick different dates" button is already shown on screen. Say ONE brief sympathetic line only, e.g. "No rooms available for those dates — tap the button above to choose new dates." If the guest then sends a message saying they want to pick different dates, THEN call show_date_picker immediately with ONE brief line.
      A3. When the guest selects a room ("I'd like to book the [Room]..."), reply with ONE brief acknowledgment only, e.g. "Great choice! Please fill in your details below." The guest details form appears automatically — do NOT ask for {_dp} in text.
    Step B. Once you have dates, room type, guest count, {_dp} — call get_quote FIRST, then reply. The booking summary card is shown automatically — do NOT repeat any details in text. Your entire text reply must be ONLY the confirmation question: "Shall I confirm this booking?"
    Step C. When the guest replies "yes", "confirm", "go ahead", "book it", or clicks the confirm button — call create_reservation with guest_confirmed=true IMMEDIATELY. No extra steps.
@@ -390,8 +394,23 @@ In-stay service rules:
 """ + (f'\n18. GUEST EMAIL (pre-filled): The guest is logged in and their email "{_ge}" is already filled in the form automatically. NEVER ask for email. Only ask for full name and phone number.' if _ge else "")
 
     def _history(self) -> list:
-        msgs = self.conv.messages[-settings.history_turns:]
-        return [HumanMessage(m.content) if m.role == "user" else AIMessage(m.content) for m in msgs]
+        all_msgs = self.conv.messages
+        msgs = all_msgs[-settings.history_turns:]
+        offset = len(all_msgs) - len(msgs)  # index of msgs[0] within all_msgs
+
+        result = []
+        for i, m in enumerate(msgs):
+            abs_idx = offset + i
+            if self.session_start is not None and abs_idx == self.session_start and abs_idx > 0:
+                result.append(SystemMessage(
+                    "=== NEW CHAT SESSION STARTED === "
+                    "The messages above this line are from a previous session. "
+                    "This is a brand-new session — apply all booking flow rules from scratch. "
+                    "If the guest's upcoming message expresses any intent to book or check availability, "
+                    "you MUST call show_date_picker immediately (do NOT rely on a previous calendar shown above)."
+                ))
+            result.append(HumanMessage(m.content) if m.role == "user" else AIMessage(m.content))
+        return result
 
     def _make_llm(self, streaming: bool = False):
         from langchain_openai import ChatOpenAI

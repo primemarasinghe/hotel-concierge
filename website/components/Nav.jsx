@@ -17,7 +17,9 @@ export default function Nav() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const isHome = pathname === '/';
-  const { data: session } = useSession();
+  const { data: rawSession } = useSession();
+  // Admin session should not appear on the guest-facing site
+  const session = rawSession?.user?.isAdmin ? null : rawSession;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);

@@ -1065,10 +1065,20 @@ function CalendarView({ a, slug }) {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [data,  setData]  = useState(null);
   const [sel,   setSel]   = useState(null);
+  const [blockedSet, setBlockedSet] = useState(new Set());
 
   useEffect(() => {
     setData(null);
-    a.calendar(slug, year, month).then(setData).catch(() => setData({ days: [], total_units: 0, room_type_index: [] }));
+    const firstDay = `${year}-${String(month).padStart(2,"0")}-01`;
+    const lastDay  = new Date(year, month, 0);
+    const toDate   = `${year}-${String(month).padStart(2,"0")}-${String(lastDay.getDate()).padStart(2,"0")}`;
+    Promise.all([
+      a.calendar(slug, year, month).catch(() => ({ days: [], total_units: 0, room_type_index: [] })),
+      a.blockedDates(slug, { from: firstDay, to: toDate }).catch(() => []),
+    ]).then(([cal, bds]) => {
+      setData(cal);
+      setBlockedSet(new Set(bds.map(bd => bd.date)));
+    });
   }, [a, slug, year, month]);
 
   function prevMonth() {
@@ -1099,11 +1109,12 @@ function CalendarView({ a, slug }) {
   if (!data) return <div className="adm-loading">Loading calendar…</div>;
 
   const OCC_LEGEND = [
-    { level: "empty", label: "Empty",   color: "#E8ECF0" },
-    { level: "low",   label: "Low",     color: "#BBF7D0" },
-    { level: "mid",   label: "Mid",     color: "#FDE68A" },
-    { level: "high",  label: "High",    color: "#FED7AA" },
-    { level: "full",  label: "Full",    color: "#FECACA" },
+    { level: "empty",   label: "Empty",   color: "#E8ECF0" },
+    { level: "low",     label: "Low",     color: "#BBF7D0" },
+    { level: "mid",     label: "Mid",     color: "#FDE68A" },
+    { level: "high",    label: "High",    color: "#FED7AA" },
+    { level: "full",    label: "Full",    color: "#FECACA" },
+    { level: "blocked", label: "Blocked", color: "#FCA5A5", stripe: true },
   ];
 
   return (
@@ -1134,28 +1145,33 @@ function CalendarView({ a, slug }) {
             {WEEK_DAYS.map(d => <div key={d} className="cal-weekday">{d}</div>)}
             {Array.from({ length: firstDow }, (_, i) => <div key={`e${i}`} className="cal-day cal-day-empty" />)}
             {data.days.map(day => {
-              const num       = parseInt(day.date.slice(8), 10);
-              const isToday   = day.date === todayStr;
-              const isSel     = day.date === sel;
-              const dow       = new Date(day.date + "T00:00:00").getDay();
-              const isWeekend = dow === 0 || dow === 6;
-              const occPct    = data.total_units ? (day.occupied / data.total_units) * 100 : 0;
-              const occLevel  = occPct >= 100 ? "full" : occPct >= 80 ? "high" : occPct >= 50 ? "mid" : occPct > 0 ? "low" : "empty";
+              const num        = parseInt(day.date.slice(8), 10);
+              const isToday    = day.date === todayStr;
+              const isSel      = day.date === sel;
+              const dow        = new Date(day.date + "T00:00:00").getDay();
+              const isWeekend  = dow === 0 || dow === 6;
+              const isBlocked  = blockedSet.has(day.date);
+              const occPct     = data.total_units ? (day.occupied / data.total_units) * 100 : 0;
+              const occLevel   = isBlocked ? "blocked" : (occPct >= 100 ? "full" : occPct >= 80 ? "high" : occPct >= 50 ? "mid" : occPct > 0 ? "low" : "empty");
               return (
                 <button
                   key={day.date}
-                  className={`cal-day cal-occ-${occLevel}${isToday ? " cal-today" : ""}${isSel ? " cal-selected" : ""}${isWeekend ? " cal-day-weekend" : ""}`}
+                  className={`cal-day cal-occ-${occLevel}${isToday ? " cal-today" : ""}${isSel ? " cal-selected" : ""}${isWeekend ? " cal-day-weekend" : ""}${isBlocked ? " cal-day-blocked" : ""}`}
                   onClick={() => setSel(isSel ? null : day.date)}
-                  aria-label={`${fmtDate(day.date, { weekday: "long", day: "numeric", month: "long" })}, ${day.occupied} of ${data.total_units} rooms`}
+                  aria-label={`${fmtDate(day.date, { weekday: "long", day: "numeric", month: "long" })}${isBlocked ? ", blocked" : `, ${day.occupied} of ${data.total_units} rooms`}`}
                   aria-pressed={isSel}
                 >
-                  {data.total_units > 0 && <div className="cal-occ-fill" style={{ height: `${occPct}%` }} />}
+                  {!isBlocked && data.total_units > 0 && <div className="cal-occ-fill" style={{ height: `${occPct}%` }} />}
+                  {isBlocked && <div className="cal-blocked-fill" aria-hidden="true" />}
                   <span className="cal-day-num">{num}</span>
-                  {day.arrivals?.length > 0 && (
+                  {day.arrivals?.length > 0 && !isBlocked && (
                     <span className="cal-arrival-dot" aria-hidden="true" />
                   )}
-                  {data.total_units > 0 && (
+                  {data.total_units > 0 && !isBlocked && (
                     <span className="cal-occ-txt">{day.occupied}/{data.total_units}</span>
+                  )}
+                  {isBlocked && (
+                    <span className="cal-blocked-label" aria-hidden="true">Blocked</span>
                   )}
                 </button>
               );
@@ -1164,9 +1180,13 @@ function CalendarView({ a, slug }) {
 
           {/* Occupancy legend */}
           <div className="cal-legend-row">
-            {OCC_LEGEND.map(({ level, label, color }) => (
+            {OCC_LEGEND.map(({ level, label, color, stripe }) => (
               <span key={level} className="cal-legend-item">
-                <span className="cal-legend-swatch" style={{ background: color }} />
+                <span className="cal-legend-swatch" style={{
+                  background: stripe
+                    ? `repeating-linear-gradient(45deg, #ef4444 0, #ef4444 3px, ${color} 3px, ${color} 8px)`
+                    : color
+                }} />
                 {label}
               </span>
             ))}

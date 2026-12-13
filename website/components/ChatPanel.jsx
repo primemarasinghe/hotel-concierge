@@ -234,7 +234,8 @@ function RoomCardsCard({ data, onSend }) {
 }
 
 function AvailabilityCard({ data, onSend }) {
-  const available = data.rooms.filter((r) => r.available);
+  const [redateSent, setRedateSent] = useState(false);
+  const available   = data.rooms.filter((r) => r.available);
   const unavailable = data.rooms.filter((r) => !r.available);
   const ci = fmtDate(data.check_in, { day: "numeric", month: "short" });
   const co = fmtDate(data.check_out, { day: "numeric", month: "short", year: "numeric" });
@@ -254,7 +255,22 @@ function AvailabilityCard({ data, onSend }) {
       </div>
 
       {available.length === 0 && (
-        <p className="avail-empty">No rooms available for these dates.</p>
+        <div className="avail-empty-wrap">
+          <p className="avail-empty">No rooms available for these dates.</p>
+          {redateSent ? (
+            <span className="avail-redate-sent">Opening calendar…</span>
+          ) : (
+            <button
+              className="avail-redate-btn"
+              onClick={() => { setRedateSent(true); onSend("Yes, I'd like to pick different dates"); }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              Pick different dates
+            </button>
+          )}
+        </div>
       )}
 
       {available.map((room) => (
@@ -410,15 +426,19 @@ function DatePickerCard({ onSend, slug }) {
   const [start, setStart]     = useState(null);
   const [end, setEnd]         = useState(null);
   const [hover, setHover]     = useState(null);
-  const [busy, setBusy]       = useState(new Set());
+  const [fullyBooked, setFullyBooked] = useState(new Set());
+  const [blocked,     setBlocked]     = useState(new Set());
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
-    fetch(`/api/properties/${slug}/voice/busy-dates?from_date=${todayIso}&to_date=${maxIso}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.busy) setBusy(new Set(d.busy)); })
-      .catch(() => {});
+    Promise.all([
+      fetch(`/api/properties/${slug}/fully-booked-dates`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`/api/properties/${slug}/blocked-dates`).then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(([fb, bd]) => {
+      if (fb?.fully_booked) setFullyBooked(new Set(fb.fully_booked));
+      if (bd?.blocked)      setBlocked(new Set(bd.blocked));
+    });
   }, [slug]); // eslint-disable-line
 
   const maxDateObj = new Date(maxIso);
@@ -427,12 +447,29 @@ function DatePickerCard({ onSend, slug }) {
   function prevMonth() { if (vm === 0) { setVm(11); setVy(vy-1); } else setVm(vm-1); }
   function nextMonth() { if (vm === 11) { setVm(0); setVy(vy+1); } else setVm(vm+1); }
 
+  // Returns true if any STAY night in [startIso, endIso) is blocked or fully booked.
+  // endIso is the checkout date (exclusive — guest is not in the room that night).
+  function rangeHasBlock(s, e) {
+    let d = new Date(s + "T00:00:00");
+    const ed = new Date(e + "T00:00:00");
+    while (d < ed) {
+      const iso = d.toISOString().slice(0, 10);
+      if (blocked.has(iso) || fullyBooked.has(iso)) return true;
+      d.setDate(d.getDate() + 1);
+    }
+    return false;
+  }
+
+  function nightsBetween(a, b) {
+    return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+  }
+
   function pick(iso) {
     if (!start || end) { setStart(iso); setEnd(null); return; }
     if (iso === start) { setStart(null); return; }
     const [ci, co] = iso < start ? [iso, start] : [start, iso];
     setEnd(co);
-    const nights = Math.round((new Date(co) - new Date(ci)) / 86400000);
+    const nights = nightsBetween(ci, co);
     const fmt = d => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
     setSubmitted(true);
     onSend(`Check-in: ${fmt(ci)}, Check-out: ${fmt(co)} (${nights} night${nights !== 1 ? "s" : ""})`);
@@ -442,9 +479,11 @@ function DatePickerCard({ onSend, slug }) {
     return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   }
 
+  const isSelectingEnd = !!(start && !end);
+
   if (submitted) {
     return (
-      <div className="guest-form-card guest-form-done">
+      <div className="guest-form-card guest-form-done" style={{ marginLeft: 0, width: "100%", maxWidth: "100%" }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
         Dates selected
       </div>
@@ -452,12 +491,18 @@ function DatePickerCard({ onSend, slug }) {
   }
 
   const cells  = _buildCal(vy, vm);
-  const effEnd = end || hover;
+  // Only show range preview for valid end dates (hover must not span a blocked night)
+  const validHover = isSelectingEnd && hover && hover > start && !rangeHasBlock(start, hover) ? hover : null;
+  const effEnd = end || validHover;
   const rLo = start && effEnd ? (start < effEnd ? start : effEnd) : null;
   const rHi = start && effEnd ? (start < effEnd ? effEnd : start) : null;
 
+  const hintNights = isSelectingEnd && validHover
+    ? nightsBetween(start, validHover)
+    : end && start ? nightsBetween(start, end) : null;
+
   return (
-    <div className="guest-form-card" style={{ padding: "14px 16px" }}>
+    <div className="guest-form-card" style={{ padding: "14px 16px", marginLeft: 0, width: "100%", maxWidth: "100%" }}>
       <p className="guest-form-title" style={{ marginBottom: 10 }}>Pick your dates</p>
       <div className="drp-nav">
         <button type="button" className="drp-nav-btn" onClick={prevMonth} disabled={!canPrev} aria-label="Previous month">
@@ -472,18 +517,36 @@ function DatePickerCard({ onSend, slug }) {
         {_CAL_DOWS.map(d => <div key={d} className="drp-dow">{d}</div>)}
         {cells.map((iso, idx) => {
           if (!iso) return <div key={`e${idx}`} className="drp-empty" />;
-          const isFull   = busy.has(iso) && iso >= todayIso && iso <= maxIso;
-          const disabled = iso < todayIso || iso > maxIso || isFull;
-          const isSel    = iso === start || iso === end;
-          const inRng    = rLo && rHi && iso > rLo && iso < rHi;
+          const inRange       = iso >= todayIso && iso <= maxIso;
+          const isFullyBooked = fullyBooked.has(iso) && inRange;
+          const isBlocked     = blocked.has(iso)     && inRange;
+          const isSel = iso === start || iso === end;
+          const inRng = rLo && rHi && iso > rLo && iso < rHi;
+
+          let disabled, cls;
+          if (isSelectingEnd) {
+            // End-selection mode: blocked/fully-booked dates can be checkout IF the range
+            // doesn't span any blocked/fully-booked night. The checkout date itself is
+            // a departure morning, not a stayed night.
+            const rangeBlocked = iso > start && rangeHasBlock(start, iso);
+            disabled = iso <= start || iso > maxIso || iso < todayIso || rangeBlocked;
+            cls = `drp-day${disabled ? " drp-past" : ""}`;
+          } else {
+            // Start-selection mode: blocked and fully-booked dates are unavailable
+            disabled = iso < todayIso || iso > maxIso || isFullyBooked || isBlocked;
+            cls = `drp-day${disabled && !isFullyBooked && !isBlocked ? " drp-past" : ""}${isBlocked ? " drp-blocked" : ""}${isFullyBooked ? " drp-full" : ""}`;
+          }
+          if (isSel) cls += " drp-sel";
+          if (inRng) cls += " drp-rng";
+
           return (
             <button
               key={iso}
               type="button"
               disabled={disabled}
-              className={`drp-day${disabled && !isFull ? " drp-past" : ""}${isFull ? " drp-full" : ""}${isSel ? " drp-sel" : ""}${inRng ? " drp-rng" : ""}`}
+              className={cls}
               onClick={() => !disabled && pick(iso)}
-              onMouseEnter={() => start && !end && !disabled && setHover(iso)}
+              onMouseEnter={() => isSelectingEnd && !disabled && setHover(iso)}
               onMouseLeave={() => setHover(null)}
               aria-label={iso}
               aria-pressed={isSel}
@@ -495,10 +558,17 @@ function DatePickerCard({ onSend, slug }) {
       </div>
       <div className="drp-legend">
         <span className="drp-legend-item"><span className="drp-legend-dot drp-legend-full"/>Fully booked</span>
+        <span className="drp-legend-item"><span className="drp-legend-dot drp-legend-blocked"/>Blocked</span>
       </div>
       <div className="drp-footer">
         <span className="drp-hint">
-          {!start ? "Select check-in date" : !end ? `${fmtD(start)} → select check-out` : `${fmtD(start)} – ${fmtD(end)}`}
+          {!start
+            ? "Select check-in date"
+            : isSelectingEnd && validHover
+            ? `${fmtD(start)} → ${fmtD(validHover)} · ${hintNights} night${hintNights !== 1 ? "s" : ""}`
+            : !end
+            ? `${fmtD(start)} → select check-out`
+            : `${fmtD(start)} – ${fmtD(end)} · ${hintNights} night${hintNights !== 1 ? "s" : ""}`}
         </span>
       </div>
     </div>
@@ -1242,7 +1312,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
     let gotDone    = false;
 
     try {
-      for await (const ev of chatStream(slug, sid, msg, guestEmail)) {
+      for await (const ev of chatStream(slug, sid, msg, guestEmail, historyCount)) {
         if (ev.type === "token") {
           streamContentRef.current += ev.content;
           setStreamContent(streamContentRef.current);

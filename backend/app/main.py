@@ -3,6 +3,7 @@ import calendar as cal
 import hashlib
 import hmac as _hmac
 import json
+import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 
@@ -314,6 +315,7 @@ class ChatIn(BaseModel):
     session_id: str = Field(min_length=32, max_length=64)
     message: str = Field(min_length=1, max_length=2000)
     guest_email: str | None = Field(None, max_length=200)
+    session_start: int | None = Field(None, ge=0)  # number of messages in DB at widget-open time
 
 
 @app.post("/api/properties/{slug}/chat")
@@ -333,7 +335,7 @@ def chat(request: Request, body: ChatIn, background_tasks: BackgroundTasks,
         conv.guest_email = body.guest_email.lower().strip()
         db.commit()
 
-    agent = ConciergeAgent(db, prop, conv)
+    agent = ConciergeAgent(db, prop, conv, session_start=body.session_start)
     try:
         reply = agent.run(body.message)
     except Exception as e:  # LLM/network failure: don't lose the guest
@@ -341,6 +343,11 @@ def chat(request: Request, body: ChatIn, background_tasks: BackgroundTasks,
         reply = ("Sorry, I'm having trouble right now. Please try again in a moment, or contact us at "
                  f"{(prop.contact or {}).get('phone', 'the front desk')}.")
         agent.tools_used.append(f"error:{type(e).__name__}")
+
+    # Calendar fallback: if LLM mentioned calendar but forgot to call the tool, inject it
+    if (re.search(r'\bcalendar\b', reply, re.IGNORECASE)
+            and not any(e["type"] == "date_picker" for e in agent.events)):
+        agent._show_date_picker()
 
     db.add_all([Message(conversation_id=conv.id, role="user", content=body.message),
                 Message(conversation_id=conv.id, role="assistant", content=reply,
@@ -385,7 +392,7 @@ async def chat_stream(request: Request, body: ChatIn, background_tasks: Backgrou
         conv.guest_email = body.guest_email.lower().strip()
         db.commit()
 
-    agent = ConciergeAgent(db, prop, conv)
+    agent = ConciergeAgent(db, prop, conv, session_start=body.session_start)
     pd = _prop_email_data(prop)
 
     async def generate():
@@ -404,8 +411,14 @@ async def chat_stream(request: Request, body: ChatIn, background_tasks: Backgrou
             yield f"data: {json.dumps({'type': 'error', 'message': msg})}\n\n"
             return
 
-        # Persist to DB then signal done
+        # Calendar fallback: if LLM mentioned calendar/dates but forgot to call the tool, inject it now
         reply = "".join(reply_parts)
+        if (re.search(r'\bcalendar\b', reply, re.IGNORECASE)
+                and not any(e["type"] == "date_picker" for e in agent.events)):
+            agent._show_date_picker()
+            yield f"data: {json.dumps({'type': 'event', 'event': {'type': 'date_picker', 'data': {}}})}\n\n"
+
+        # Persist to DB then signal done
         db.add_all([
             Message(conversation_id=conv.id, role="user", content=body.message),
             Message(conversation_id=conv.id, role="assistant", content=reply,

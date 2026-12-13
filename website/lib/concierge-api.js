@@ -35,11 +35,16 @@ export const api = {
   roomUnavailableDates: (slug, roomCode) => request(`/api/properties/${slug}/rooms/${roomCode}/unavailable-dates`),
 };
 
-export async function* chatStream(slug, sid, message, guestEmail = null) {
+export async function* chatStream(slug, sid, message, guestEmail = null, sessionStart = null) {
   const res = await fetch(`/api/properties/${slug}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sid, message, ...(guestEmail ? { guest_email: guestEmail } : {}) }),
+    body: JSON.stringify({
+      session_id: sid,
+      message,
+      ...(guestEmail ? { guest_email: guestEmail } : {}),
+      ...(sessionStart != null ? { session_start: sessionStart } : {}),
+    }),
   });
 
   if (!res.ok) {

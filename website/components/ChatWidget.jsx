@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import dynamic from 'next/dynamic';
 
@@ -12,7 +12,6 @@ const EMAIL_KEY = 'lv_guest_email'; // pre-fill only — not required to open ch
 
 export default function ChatWidget() {
   const pathname = usePathname();
-  const router = useRouter();
   const { data: session } = useSession();
   const [open,       setOpen]      = useState(false);
   const [voiceOpen,  setVoiceOpen] = useState(false);
@@ -21,13 +20,6 @@ export default function ChatWidget() {
   const [startFresh, setStartFresh] = useState(false);
   const [paymentRef, setPaymentRef] = useState("");
   const [guestEmail, setGuestEmail] = useState(null);
-
-  // Redirect admin users to the admin panel immediately after login
-  useEffect(() => {
-    if (session?.user?.isAdmin) {
-      router.push('/admin');
-    }
-  }, [session]);
 
   // Load saved guest email from localStorage
   useEffect(() => {
