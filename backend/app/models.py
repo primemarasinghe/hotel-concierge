@@ -57,23 +57,12 @@ class RoomType(Base):
     beds: Mapped[str] = mapped_column(String(120))
     size_sqm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     amenities: Mapped[list] = mapped_column(JSON, default=list)
-    base_rate: Mapped[float] = mapped_column(Float)  # per unit per night, before season/weekend
+    base_rate: Mapped[float] = mapped_column(Float)  # per unit per night
     total_units: Mapped[int] = mapped_column(Integer)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     property: Mapped[Property] = relationship(back_populates="room_types")
 
-
-class SeasonalRate(Base):
-    __tablename__ = "seasonal_rates"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id"), index=True)
-    name: Mapped[str] = mapped_column(String(80))
-    start_date: Mapped[date] = mapped_column(Date)
-    end_date: Mapped[date] = mapped_column(Date)  # inclusive
-    multiplier: Mapped[float] = mapped_column(Float, default=1.0)
-    min_nights: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class PromoCode(Base):

@@ -1,30 +1,25 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { useSession } from 'next-auth/react';
 import dynamic from 'next/dynamic';
 
 const ChatPanel  = dynamic(() => import('./ChatPanel'),  { ssr: false });
 const VoiceAgent = dynamic(() => import('./VoiceAgent'), { ssr: false });
 
-const SLUG      = 'leisureville-sigiriya';
-const EMAIL_KEY = 'lv_guest_email'; // pre-fill only — not required to open chat
+const SLUG = 'leisureville-sigiriya';
 
 export default function ChatWidget() {
   const pathname = usePathname();
-  const { data: session } = useSession();
   const [open,       setOpen]      = useState(false);
   const [voiceOpen,  setVoiceOpen] = useState(false);
   const [pendingMsg, setPendingMsg] = useState("");
   const [chatKey,    setChatKey]   = useState(0);
   const [startFresh, setStartFresh] = useState(false);
   const [paymentRef, setPaymentRef] = useState("");
-  const [guestEmail, setGuestEmail] = useState(null);
 
-  // Load saved guest email from localStorage
+  // Clear any stale guest email that may have been saved by older versions
   useEffect(() => {
-    const saved = localStorage.getItem(EMAIL_KEY);
-    if (saved) setGuestEmail(saved);
+    localStorage.removeItem('lv_guest_email');
   }, []);
 
   // Auto-open if returning from PayHere with ?payment_ref=
@@ -69,9 +64,6 @@ export default function ChatWidget() {
   // Full-page chat already on /book
   if (pathname === '/book') return null;
 
-  // Google session email takes priority, then any previously saved guest email
-  const effectiveEmail = session?.user?.email ?? guestEmail ?? null;
-
   return (
     <>
       {/* Floating launcher */}
@@ -107,7 +99,7 @@ export default function ChatWidget() {
             onClose={() => { setOpen(false); setPendingMsg(""); setStartFresh(false); }}
             fill={false}
             onOpenVoice={() => { setOpen(false); setVoiceOpen(true); }}
-            guestEmail={effectiveEmail}
+            guestEmail={null}
             initialMessage={pendingMsg}
             startFresh={startFresh}
             paymentRef={paymentRef}
@@ -119,7 +111,7 @@ export default function ChatWidget() {
         <VoiceAgent
           slug={SLUG}
           onClose={() => { setVoiceOpen(false); setOpen(true); }}
-          guestEmail={effectiveEmail}
+          guestEmail={null}
         />
       )}
     </>

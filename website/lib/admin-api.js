@@ -79,11 +79,7 @@ export const adminApiClient = {
   createRoom:     (slug, body) => request(`/api/admin/${slug}/rooms`, { method: "POST", body }),
   updateRoom:     (slug, id, body) => request(`/api/admin/${slug}/rooms/${id}`, { method: "PATCH", body }),
   deleteRoom:     (slug, id) => request(`/api/admin/${slug}/rooms/${id}`, { method: "DELETE" }),
-  seasons:        (slug) => request(`/api/admin/${slug}/seasons`),
-  createSeason:   (slug, body) => request(`/api/admin/${slug}/seasons`, { method: "POST", body }),
-  updateSeason:   (slug, id, body) => request(`/api/admin/${slug}/seasons/${id}`, { method: "PATCH", body }),
-  deleteSeason:   (slug, id) => request(`/api/admin/${slug}/seasons/${id}`, { method: "DELETE" }),
-  analytics:      (slug, from, to) => {
+analytics:      (slug, from, to) => {
     const p = new URLSearchParams();
     if (from) p.set('from', from);
     if (to)   p.set('to',   to);

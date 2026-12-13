@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from . import rag, services as svc
 from .db import Base, SessionLocal, engine, init_db
 from .models import (Booking, Experience, PromoCode, Property, RoomType,
-                     SeasonalRate, ServiceRequest, TransferOption, TransferRequest)
+                     ServiceRequest, TransferOption, TransferRequest)
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "properties"
 
@@ -37,13 +37,6 @@ def upsert_property(db, folder: Path) -> Property:
         for k, v in r.items():
             setattr(rt, k, v)
         db.add(rt)
-
-    db.execute(delete(SeasonalRate).where(SeasonalRate.property_id == prop.id))
-    for s in cfg.get("seasons", []):
-        db.add(SeasonalRate(property_id=prop.id, name=s["name"], multiplier=s["multiplier"],
-                            min_nights=s.get("min_nights", 1),
-                            start_date=date.fromisoformat(s["start_date"]),
-                            end_date=date.fromisoformat(s["end_date"])))
 
     existing_t = {(t.route, t.vehicle): t for t in db.scalars(select(TransferOption).where(TransferOption.property_id == prop.id))}
     for t in cfg.get("transfers", []):

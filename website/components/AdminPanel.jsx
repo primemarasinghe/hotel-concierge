@@ -2760,17 +2760,146 @@ function BookingsCalendar({ a, slug, toast, onRefresh, initialSearch, onJumpCons
   );
 }
 
+// ── Admin range calendar picker ───────────────────────────────────────────────
+function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayIso = today.toISOString().slice(0,10);
+
+  const initYear  = start ? parseInt(start.slice(0,4)) : today.getFullYear();
+  const initMonth = start ? parseInt(start.slice(5,7)) - 1 : today.getMonth();
+  const [viewYear,  setViewYear]  = useState(initYear);
+  const [viewMonth, setViewMonth] = useState(initMonth);
+  const [hovered,   setHovered]   = useState(null);
+
+  function isoOf(y, m, d) {
+    return `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  }
+  function prevMonth() {
+    if (viewMonth === 0) { setViewYear(y => y-1); setViewMonth(11); }
+    else setViewMonth(m => m-1);
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewYear(y => y+1); setViewMonth(0); }
+    else setViewMonth(m => m+1);
+  }
+
+  function handleClick(iso) {
+    if (!start || (start && end)) {
+      // Reset: set new start
+      onStart(iso); onEnd("");
+    } else {
+      // start selected, pick end
+      if (iso < start) { onStart(iso); onEnd(""); }
+      else if (iso === start) { onStart(iso); onEnd(""); }
+      else { onEnd(iso); }
+    }
+  }
+
+  const effEnd = end || (start && hovered && hovered >= start ? hovered : null);
+
+  const daysInMonth = new Date(viewYear, viewMonth+1, 0).getDate();
+  const firstDow    = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun
+  const monthName   = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+  const cells = [];
+  for (let i = 0; i < firstDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+  return (
+    <div style={{ userSelect: "none" }}>
+      {/* Nav */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <button
+          onClick={prevMonth}
+          style={{ width: 30, height: 30, borderRadius: 8, border: "1px solid #E2E8F0", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748B" }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "#1E293B" }}>{monthName}</span>
+        <button
+          onClick={nextMonth}
+          style={{ width: 30, height: 30, borderRadius: 8, border: "1px solid #E2E8F0", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748B" }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      {/* Weekday headers */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, marginBottom: 4 }}>
+        {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
+          <div key={d} style={{ textAlign: "center", fontSize: "0.68rem", fontWeight: 700, color: "#94A3B8", padding: "2px 0", letterSpacing: "0.04em" }}>{d}</div>
+        ))}
+      </div>
+
+      {/* Day cells */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2 }}>
+        {cells.map((d, i) => {
+          if (!d) return <div key={`e${i}`} />;
+          const iso = isoOf(viewYear, viewMonth, d);
+          const isToday    = iso === todayIso;
+          const isStart    = iso === start;
+          const isEnd      = iso === end;
+          const inRange    = start && effEnd && iso > start && iso < effEnd;
+          const isBlocked  = blockedSet.has(iso);
+          const isHovered  = iso === hovered;
+
+          let bg = "#fff", color = "#1E293B", border = "1px solid transparent", fw = 400, radius = 8;
+          if (isStart || isEnd) { bg = "#6366F1"; color = "#fff"; fw = 700; border = "1px solid #6366F1"; }
+          else if (inRange)     { bg = "#EEF2FF"; color = "#4338CA"; border = "1px solid #C7D2FE"; radius = 2; }
+          else if (isBlocked)   { bg = "#FEF2F2"; color = "#EF4444"; border = "1px solid #FECACA"; }
+          else if (isToday)     { border = "1.5px solid #6366F1"; color = "#6366F1"; fw = 600; }
+          else if (isHovered)   { bg = "#F1F5F9"; }
+
+          return (
+            <div
+              key={iso}
+              onClick={() => handleClick(iso)}
+              onMouseEnter={() => setHovered(iso)}
+              onMouseLeave={() => setHovered(null)}
+              style={{
+                textAlign: "center", padding: "7px 2px", borderRadius: radius,
+                fontSize: "0.82rem", fontWeight: fw, cursor: "pointer",
+                background: bg, color, border, lineHeight: 1,
+                position: "relative", transition: "all 0.1s",
+              }}
+            >
+              {d}
+              {isBlocked && !isStart && !isEnd && (
+                <span style={{ position: "absolute", bottom: 2, left: "50%", transform: "translateX(-50%)", width: 4, height: 4, borderRadius: "50%", background: "#EF4444" }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Legend */}
+      <div style={{ display: "flex", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
+        {[
+          { color: "#6366F1", label: "Selected" },
+          { color: "#C7D2FE", label: "Range", bg: "#EEF2FF" },
+          { color: "#EF4444", label: "Already blocked", bg: "#FEF2F2" },
+        ].map(({ color, label, bg }) => (
+          <div key={label} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "0.72rem", color: "#64748B" }}>
+            <span style={{ width: 12, height: 12, borderRadius: 3, background: bg || color, border: `1.5px solid ${color}`, flexShrink: 0 }} />
+            {label}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Blocked Dates (SLT internal + manual) ────────────────────────────────────
 function BlockedDates({ a, slug, toast }) {
   const [entries, setEntries]   = useState([]);
   const [rooms,   setRooms]     = useState([]);
   const [loading, setLoading]   = useState(true);
   const [adding,  setAdding]    = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
 
-  // Add form state
   const [fStart,  setFStart]    = useState("");
   const [fEnd,    setFEnd]      = useState("");
-  const [fRoom,   setFRoom]     = useState("");   // "" = all rooms
+  const [fRoom,   setFRoom]     = useState("");
   const [fReason, setFReason]   = useState("slt_internal");
   const [saving,  setSaving]    = useState(false);
 
@@ -2789,7 +2918,6 @@ function BlockedDates({ a, slug, toast }) {
     }
   }
 
-  // Build a list of ISO date strings between start and end (inclusive)
   function datesInRange(start, end) {
     const out = [];
     const s = new Date(start), e = new Date(end);
@@ -2814,7 +2942,7 @@ function BlockedDates({ a, slug, toast }) {
         room_type_id: fRoom ? parseInt(fRoom) : null,
         reason: fReason,
       });
-      toast(`${res.added} date(s) blocked`);
+      toast(`${res.added} date${res.added !== 1 ? "s" : ""} blocked successfully`);
       setAdding(false);
       setFStart(""); setFEnd(""); setFRoom(""); setFReason("slt_internal");
       load();
@@ -2826,19 +2954,21 @@ function BlockedDates({ a, slug, toast }) {
   }
 
   async function handleDelete(id) {
+    setDeletingId(id);
     try {
       await a.deleteBlockedDate(slug, id);
       setEntries(prev => prev.filter(e => e.id !== id));
-      toast("Removed");
+      toast("Block removed");
     } catch (e) {
       toast(e.message || "Failed to remove", true);
+    } finally {
+      setDeletingId(null);
     }
   }
 
-  // Group entries by month
   const grouped = [];
   for (const bd of entries) {
-    const month = bd.date.slice(0, 7); // "YYYY-MM"
+    const month = bd.date.slice(0, 7);
     const last = grouped[grouped.length - 1];
     if (!last || last.month !== month) grouped.push({ month, items: [bd] });
     else last.items.push(bd);
@@ -2849,66 +2979,115 @@ function BlockedDates({ a, slug, toast }) {
     return new Date(+y, +mo - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   }
   function fmtDay(d) {
-    return new Date(d + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const dt = new Date(d + "T00:00:00");
+    return {
+      day:  dt.toLocaleDateString("en-GB", { day: "numeric" }),
+      wd:   dt.toLocaleDateString("en-GB", { weekday: "short" }),
+      mon:  dt.toLocaleDateString("en-GB", { month: "short" }),
+    };
   }
 
-  const REASON_LABELS = { slt_internal: "SLT Internal", maintenance: "Maintenance", manual: "Manual" };
-  const SOURCE_COLORS = { manual: "#3B82F6", slt_sync: "#8B5CF6" };
+  const REASON_CFG = {
+    slt_internal: { label: "SLT Internal", bg: "#FEF3C7", color: "#92400E", dot: "#F59E0B" },
+    maintenance:  { label: "Maintenance",  bg: "#FEE2E2", color: "#991B1B", dot: "#EF4444" },
+    manual:       { label: "Manual block", bg: "#EFF6FF", color: "#1E40AF", dot: "#3B82F6" },
+  };
 
-  if (loading) return <div className="adm-empty">Loading…</div>;
+  const previewCount = fStart ? datesInRange(fStart, fEnd || fStart).length : 0;
+  const previewRoom  = fRoom ? rooms.find(r => r.id === parseInt(fRoom))?.name : null;
+
+  if (loading) return (
+    <div style={{ padding: "60px 0", textAlign: "center" }}>
+      <div style={{ width: 32, height: 32, border: "3px solid #E2E8F0", borderTopColor: "#6366F1", borderRadius: "50%", margin: "0 auto 12px", animation: "spin 0.8s linear infinite" }} />
+      <p style={{ fontSize: "0.85rem", color: "#94A3B8" }}>Loading blocked dates…</p>
+    </div>
+  );
 
   return (
     <div>
       {/* Header */}
-      <div className="adm-section-head" style={{ marginBottom: 20 }}>
+      <div className="adm-section-head" style={{ marginBottom: 24 }}>
         <div>
-          <h2 className="adm-section-title">Blocked Dates</h2>
-          <p className="adm-section-sub">Dates unavailable for outside customer bookings (SLT internal reservations or manual blocks).</p>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h2 className="adm-section-title" style={{ margin: 0 }}>Blocked Dates</h2>
+            {entries.length > 0 && (
+              <span style={{
+                fontSize: "0.72rem", fontWeight: 700, padding: "2px 9px",
+                borderRadius: 20, background: "#FEE2E2", color: "#991B1B",
+              }}>
+                {entries.length} blocked
+              </span>
+            )}
+          </div>
+          <p className="adm-section-sub" style={{ marginTop: 4 }}>
+            Dates closed to guest bookings — SLT internal reservations, maintenance, or manual holds.
+          </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="adm-btn" onClick={() => setAdding(!adding)}>
-            {adding ? "Cancel" : "+ Block dates"}
-          </button>
-          <button
-            className="adm-btn adm-btn-secondary"
-            title="Configure the SLT endpoint URL and use the sync API to push blocked dates from the SLT system"
-            disabled
-            style={{ opacity: 0.5, cursor: "not-allowed" }}
-          >
-            ↻ Sync from SLT
-          </button>
-        </div>
-      </div>
-
-      {/* SLT sync notice */}
-      <div style={{
-        background: "#F0F9FF", border: "1px solid #BAE6FD", borderRadius: 10,
-        padding: "12px 16px", marginBottom: 20, fontSize: "0.84rem", color: "#0369A1",
-        display: "flex", gap: 10, alignItems: "flex-start",
-      }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 1 }}>
-          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-        <div>
-          <strong>SLT endpoint not yet available.</strong> Once SLT provides their booking API endpoint,
-          call <code style={{ background: "#E0F2FE", padding: "1px 5px", borderRadius: 4 }}>POST /api/admin/{"{slug}"}/blocked-dates/sync</code> with
-          the blocked dates to auto-sync. Until then, add dates manually below.
-        </div>
+        <button
+          className="adm-btn"
+          onClick={() => { setAdding(!adding); if (adding) { setFStart(""); setFEnd(""); setFRoom(""); setFReason("slt_internal"); } }}
+          style={adding ? { background: "#F1F5F9", color: "#475569", border: "1px solid #CBD5E1" } : {}}
+        >
+          {adding ? (
+            <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><path d="M18 6L6 18M6 6l12 12"/></svg>Cancel</>
+          ) : (
+            <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Block dates</>
+          )}
+        </button>
       </div>
 
       {/* Add form */}
       {adding && (
-        <div className="adm-card" style={{ marginBottom: 24, padding: "20px 24px" }}>
-          <div className="adm-card-title" style={{ marginBottom: 16 }}>Block dates</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14 }}>
-            <div>
-              <label className="adm-label">From date *</label>
-              <input className="adm-input" type="date" value={fStart} onChange={e => setFStart(e.target.value)} />
+        <div style={{
+          background: "#FAFAFA", border: "1.5px solid #E2E8F0", borderRadius: 14,
+          padding: "22px 24px", marginBottom: 28,
+          boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18 }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "#1E293B" }}>New block</span>
+          </div>
+
+          {/* Calendar picker */}
+          <div style={{ marginBottom: 18 }}>
+            <label className="adm-label" style={{ marginBottom: 8, display: "block" }}>
+              Select dates <span style={{ color: "#EF4444" }}>*</span>
+              <span style={{ fontWeight: 400, color: "#94A3B8", marginLeft: 6 }}>Click once for a single day, click a second date for a range</span>
+            </label>
+            <div style={{ background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "16px 18px" }}>
+              <AdminRangePicker
+                start={fStart}
+                end={fEnd}
+                onStart={setFStart}
+                onEnd={setFEnd}
+                blockedSet={new Set(entries.map(e => e.date))}
+              />
             </div>
-            <div>
-              <label className="adm-label">To date <span style={{ fontWeight: 400, color: "#94A3B8" }}>(leave blank for single day)</span></label>
-              <input className="adm-input" type="date" value={fEnd} min={fStart} onChange={e => setFEnd(e.target.value)} />
-            </div>
+            {/* Selected range summary */}
+            {fStart && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span style={{ fontSize: "0.82rem", color: "#4338CA", fontWeight: 500 }}>
+                  {fEnd && fEnd !== fStart
+                    ? <>{new Date(fStart+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} → {new Date(fEnd+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}</>
+                    : <>{new Date(fStart+"T00:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</>
+                  }
+                </span>
+                <button
+                  onClick={() => { setFStart(""); setFEnd(""); }}
+                  style={{ marginLeft: 4, fontSize: "0.72rem", color: "#94A3B8", background: "none", border: "none", cursor: "pointer", padding: "0 4px" }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
             <div>
               <label className="adm-label">Applies to</label>
               <select className="adm-input" value={fRoom} onChange={e => setFRoom(e.target.value)}>
@@ -2925,94 +3104,175 @@ function BlockedDates({ a, slug, toast }) {
               </select>
             </div>
           </div>
+
+          {/* Preview pill */}
           {fStart && (
-            <p style={{ fontSize: "0.78rem", color: "#64748B", margin: "10px 0 0" }}>
-              {datesInRange(fStart, fEnd || fStart).length} day(s) will be blocked
-              {fRoom ? ` for ${rooms.find(r => r.id === parseInt(fRoom))?.name}` : " for all rooms"}.
-            </p>
+            <div style={{
+              display: "inline-flex", alignItems: "center", gap: 8,
+              background: "#F0FDF4", border: "1px solid #BBF7D0",
+              borderRadius: 8, padding: "8px 14px", marginBottom: 16,
+            }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16A34A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              <span style={{ fontSize: "0.82rem", color: "#15803D", fontWeight: 500 }}>
+                <strong>{previewCount} day{previewCount !== 1 ? "s" : ""}</strong> will be blocked
+                {previewRoom ? <> for <strong>{previewRoom}</strong></> : <> for <strong>all rooms</strong></>}
+              </span>
+            </div>
           )}
-          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-            <button className="adm-btn" disabled={!fStart || saving} onClick={handleAdd}>
-              {saving ? "Saving…" : "Block these dates"}
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <button
+              className="adm-btn"
+              disabled={!fStart || saving}
+              onClick={handleAdd}
+              style={{ minWidth: 140 }}
+            >
+              {saving ? (
+                <><span style={{ display: "inline-block", width: 12, height: 12, border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.7s linear infinite", marginRight: 8 }} />Saving…</>
+              ) : "Confirm block"}
             </button>
-            <button className="adm-btn adm-btn-secondary" onClick={() => setAdding(false)}>Cancel</button>
+            <button
+              className="adm-btn adm-btn-secondary"
+              onClick={() => { setAdding(false); setFStart(""); setFEnd(""); setFRoom(""); setFReason("slt_internal"); }}
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
 
       {/* Empty state */}
-      {entries.length === 0 && (
-        <div className="adm-empty">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
-          </svg>
-          <p>No blocked dates. Outside customers can book all rooms on all dates.</p>
+      {entries.length === 0 && !adding && (
+        <div style={{
+          textAlign: "center", padding: "56px 24px",
+          background: "#FAFAFA", borderRadius: 14, border: "1.5px dashed #E2E8F0",
+        }}>
+          <div style={{
+            width: 52, height: 52, borderRadius: "50%",
+            background: "#F1F5F9", display: "inline-flex",
+            alignItems: "center", justifyContent: "center", marginBottom: 16,
+          }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </div>
+          <p style={{ fontSize: "0.95rem", fontWeight: 600, color: "#334155", margin: "0 0 6px" }}>No blocked dates</p>
+          <p style={{ fontSize: "0.84rem", color: "#94A3B8", margin: 0 }}>All dates are open for guest bookings.</p>
         </div>
       )}
 
       {/* Grouped list */}
       {grouped.map(({ month, items }) => (
-        <div key={month} style={{ marginBottom: 24 }}>
+        <div key={month} style={{ marginBottom: 28 }}>
+          {/* Month header */}
           <div style={{
-            fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em",
-            textTransform: "uppercase", color: "#64748B",
-            padding: "6px 0", borderBottom: "1px solid #E2E8F0", marginBottom: 8,
+            display: "flex", alignItems: "center", gap: 10, marginBottom: 10,
           }}>
-            {fmtMonth(month)} · {items.length} day{items.length !== 1 ? "s" : ""}
+            <span style={{
+              fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.08em",
+              textTransform: "uppercase", color: "#475569",
+            }}>
+              {fmtMonth(month)}
+            </span>
+            <span style={{
+              fontSize: "0.68rem", fontWeight: 700, padding: "1px 7px",
+              borderRadius: 20, background: "#F1F5F9", color: "#64748B",
+            }}>
+              {items.length} day{items.length !== 1 ? "s" : ""}
+            </span>
+            <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
           </div>
-          {items.map(bd => {
-            const roomName = bd.room_type_id
-              ? (rooms.find(r => r.id === bd.room_type_id)?.name || "Room")
-              : "All rooms";
-            return (
-              <div key={bd.id} style={{
-                display: "flex", alignItems: "center", gap: 12,
-                padding: "9px 12px", borderRadius: 8, background: "#F8FAFC",
-                border: "1px solid #E2E8F0", marginBottom: 6,
-              }}>
-                <span style={{ fontSize: "0.88rem", fontWeight: 600, color: "#0F172A", minWidth: 110 }}>
-                  {fmtDay(bd.date)}
-                </span>
-                <span style={{ fontSize: "0.82rem", color: "#475569", flex: 1 }}>
-                  {roomName}
-                </span>
-                <span style={{
-                  fontSize: "0.72rem", fontWeight: 700, padding: "2px 8px",
-                  borderRadius: 20, background: "#F1F5F9", color: "#64748B",
-                }}>
-                  {REASON_LABELS[bd.reason] || bd.reason}
-                </span>
-                <span style={{
-                  fontSize: "0.7rem", fontWeight: 700, padding: "2px 8px",
-                  borderRadius: 20,
-                  background: bd.source === "slt_sync" ? "#F5F3FF" : "#EFF6FF",
-                  color: SOURCE_COLORS[bd.source] || "#64748B",
-                }}>
-                  {bd.source === "slt_sync" ? "SLT Sync" : "Manual"}
-                </span>
-                <button
-                  onClick={() => handleDelete(bd.id)}
-                  title="Remove this blocked date"
+
+          {/* Date rows */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {items.map(bd => {
+              const { day, wd, mon } = fmtDay(bd.date);
+              const roomName = bd.room_type_id
+                ? (rooms.find(r => r.id === bd.room_type_id)?.name || "Room")
+                : "All rooms";
+              const rc = REASON_CFG[bd.reason] || REASON_CFG.manual;
+              const isDeleting = deletingId === bd.id;
+
+              return (
+                <div
+                  key={bd.id}
                   style={{
-                    width: 28, height: 28, borderRadius: 6, border: "1px solid #E2E8F0",
-                    background: "#FFFFFF", cursor: "pointer", display: "flex",
-                    alignItems: "center", justifyContent: "center", color: "#94A3B8",
-                    flexShrink: 0,
+                    display: "flex", alignItems: "center", gap: 12,
+                    padding: "10px 14px", borderRadius: 10,
+                    background: "#FFFFFF", border: "1px solid #E2E8F0",
+                    transition: "box-shadow 0.15s",
+                    opacity: isDeleting ? 0.5 : 1,
                   }}
+                  onMouseEnter={e => e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,0,0,0.07)"}
+                  onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M18 6L6 18M6 6l12 12"/>
-                  </svg>
-                </button>
-              </div>
-            );
-          })}
+                  {/* Date badge */}
+                  <div style={{
+                    width: 44, flexShrink: 0, textAlign: "center",
+                    background: "#F8FAFC", border: "1px solid #E2E8F0",
+                    borderRadius: 8, padding: "5px 4px",
+                  }}>
+                    <div style={{ fontSize: "0.6rem", fontWeight: 700, textTransform: "uppercase", color: "#94A3B8", letterSpacing: "0.05em", lineHeight: 1 }}>{wd}</div>
+                    <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2 }}>{day}</div>
+                    <div style={{ fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase", color: "#64748B", letterSpacing: "0.05em", lineHeight: 1 }}>{mon}</div>
+                  </div>
+
+                  {/* Room scope */}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "#1E293B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {roomName}
+                    </div>
+                    <div style={{ fontSize: "0.75rem", color: "#94A3B8", marginTop: 1 }}>
+                      {bd.source === "slt_sync" ? "Synced from SLT" : "Added manually"}
+                    </div>
+                  </div>
+
+                  {/* Reason badge */}
+                  <span style={{
+                    flexShrink: 0, fontSize: "0.72rem", fontWeight: 700,
+                    padding: "3px 10px", borderRadius: 20,
+                    background: rc.bg, color: rc.color,
+                    display: "flex", alignItems: "center", gap: 5,
+                  }}>
+                    <span style={{ width: 6, height: 6, borderRadius: "50%", background: rc.dot, flexShrink: 0 }} />
+                    {rc.label}
+                  </span>
+
+                  {/* Delete button */}
+                  <button
+                    onClick={() => handleDelete(bd.id)}
+                    disabled={isDeleting}
+                    title="Remove block"
+                    style={{
+                      flexShrink: 0, width: 30, height: 30, borderRadius: 8,
+                      border: "1px solid #E2E8F0", background: "#FFF",
+                      cursor: isDeleting ? "not-allowed" : "pointer",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      color: "#CBD5E1", transition: "all 0.15s",
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.background = "#FEF2F2"; e.currentTarget.style.borderColor = "#FECACA"; e.currentTarget.style.color = "#EF4444"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = "#FFF"; e.currentTarget.style.borderColor = "#E2E8F0"; e.currentTarget.style.color = "#CBD5E1"; }}
+                  >
+                    {isDeleting
+                      ? <span style={{ width: 10, height: 10, border: "2px solid #CBD5E1", borderTopColor: "#EF4444", borderRadius: "50%", animation: "spin 0.7s linear infinite" }} />
+                      : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                    }
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ))}
 
       {entries.length > 0 && (
-        <div style={{ fontSize: "0.78rem", color: "#94A3B8", textAlign: "center", padding: "12px 0" }}>
-          {entries.length} blocked date{entries.length !== 1 ? "s" : ""} total
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0 4px", color: "#94A3B8" }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+          </svg>
+          <span style={{ fontSize: "0.78rem" }}>{entries.length} blocked date{entries.length !== 1 ? "s" : ""} total</span>
         </div>
       )}
     </div>

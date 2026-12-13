@@ -51,16 +51,12 @@ def test_quote_math(db):
     assert q["total"] == round(sub * 1.10 * 1.18, 2)
 
 
-def test_season_takes_correct_multiplier_and_min_nights(db):
+def test_base_rate_applies_for_all_dates(db):
     p = prop(db)
     rt = svc.room_type_by_code(db, p, "MB")
     from datetime import date
-    # Festive Peak (Dec 20–Jan 7) has min_nights=2; a 1-night stay must be rejected
-    with pytest.raises(svc.BookingError, match="minimum stay of 2"):
-        svc.quote(db, p, rt, date(2026, 12, 24), date(2026, 12, 25), 2)
-    q = svc.quote(db, p, rt, date(2026, 12, 24), date(2026, 12, 26), 2)
-    assert all(n["season"] == "Festive Peak" for n in q["nightly"])
-    assert q["nightly"][0]["room"] == round(10000 * 1.3, 2)
+    q = svc.quote(db, p, rt, date(2026, 12, 24), date(2026, 12, 25), 2)
+    assert q["nightly"][0]["room"] == round(10000 * 1.0, 2)
 
 
 def test_booking_reduces_availability_and_blocks_overbooking(db):

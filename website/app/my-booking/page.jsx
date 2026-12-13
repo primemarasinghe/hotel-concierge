@@ -1,12 +1,10 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
 import MyBookingList from '../../components/MyBookingList';
 
-const EMAIL_KEY = 'lv_guest_email';
+const EMAIL_KEY = 'lv_mybooking_email';
 
 export default function MyBookingPage() {
-  const { data: session, status } = useSession();
   const [guestEmail, setGuestEmail] = useState(null);
   const [input,      setInput]      = useState('');
   const [err,        setErr]        = useState('');
@@ -29,7 +27,7 @@ export default function MyBookingPage() {
     setGuestEmail(val);
   }
 
-  const displayEmail = status === 'authenticated' ? session.user?.email : guestEmail;
+  const displayEmail = guestEmail;
 
   return (
     <>
@@ -51,21 +49,7 @@ export default function MyBookingPage() {
           <h1 style={{ fontFamily: '"Playfair Display", Georgia, serif', fontSize: 'clamp(2rem, 5vw, 2.8rem)', fontWeight: 700, color: '#FFFFFF', margin: '0 0 12px', textShadow: '0 2px 12px rgba(0,0,0,0.3)' }}>
             Your Bookings
           </h1>
-          {status === 'authenticated' && session.user && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', background: 'rgba(255,255,255,0.1)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.15)' }}>
-              {session.user.image ? (
-                <img src={session.user.image} alt="" width={20} height={20} style={{ borderRadius: '50%' }} />
-              ) : (
-                <div style={{ width: 20, height: 20, borderRadius: '50%', background: '#D4A843', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, color: '#2D1F0A' }}>
-                  {(session.user.name ?? 'U')[0].toUpperCase()}
-                </div>
-              )}
-              <span style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.8)', fontWeight: 500 }}>
-                {session.user.name ?? session.user.email}
-              </span>
-            </div>
-          )}
-          {status !== 'authenticated' && guestEmail && (
+          {guestEmail && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', background: 'rgba(255,255,255,0.1)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.15)' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
@@ -90,7 +74,7 @@ export default function MyBookingPage() {
       </div>
 
       <div style={{ background: '#FAF7F2', padding: '40px 24px 100px' }}>
-        {!ready || status === 'loading' ? (
+        {!ready ? (
           <div style={{ maxWidth: 480, margin: '0 auto', textAlign: 'center', padding: '40px 0' }}>
             <div style={{ width: 36, height: 36, border: '3px solid #E8DCC8', borderTopColor: '#8B6914', borderRadius: '50%', margin: '0 auto 16px', animation: 'spin 0.8s linear infinite' }} />
             <p style={{ fontSize: '0.9rem', color: '#8A7A6A' }}>Loading…</p>

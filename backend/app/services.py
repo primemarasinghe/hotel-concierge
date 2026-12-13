@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .models import (BlockedDate, Booking, Experience, Property, RoomType,
-                     SeasonalRate, ServiceRequest, TransferOption, TransferRequest)
+                     ServiceRequest, TransferOption, TransferRequest)
 
 REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I
 CHILD_MEAL_FACTOR = 0.5
@@ -119,25 +119,16 @@ def quote(db: Session, prop: Property, rt: RoomType, check_in: date, check_out: 
     if meal_plan not in (prop.meal_plans or {"RO": 0}):
         raise BookingError(f"Meal plan '{meal_plan}' not offered. Options: {', '.join(prop.meal_plans)}.")
     meal_pp = prop.meal_plans.get(meal_plan, 0)
-    seasons = db.scalars(select(SeasonalRate).where(SeasonalRate.property_id == prop.id)).all()
 
-    nightly, min_nights_required = [], 1
+    nightly = []
     for night in stay_nights(check_in, check_out):
-        # overlapping seasons (e.g. "High season" + "Christmas peak"): the higher multiplier wins
-        season = max((s for s in seasons if s.start_date <= night <= s.end_date),
-                     key=lambda s: s.multiplier, default=None)
-        mult = season.multiplier if season else 1.0
-        if season:
-            min_nights_required = max(min_nights_required, season.min_nights)
         weekend = night.weekday() in (prop.weekend_days or [])
-        room = rt.base_rate * mult * (1 + (prop.weekend_uplift_pct / 100 if weekend else 0)) * units
+        room = rt.base_rate * (1 + (prop.weekend_uplift_pct / 100 if weekend else 0)) * units
         meals = meal_pp * (adults + children * CHILD_MEAL_FACTOR)
-        nightly.append({"date": night.isoformat(), "season": season.name if season else "Standard",
-                        "weekend": weekend, "room": round(room, 2), "meals": round(meals, 2)})
+        nightly.append({"date": night.isoformat(), "weekend": weekend,
+                        "room": round(room, 2), "meals": round(meals, 2)})
 
     n = len(nightly)
-    if n < min_nights_required:
-        raise BookingError(f"A minimum stay of {min_nights_required} nights applies for these dates.")
     subtotal = sum(x["room"] + x["meals"] for x in nightly)
 
     return {

@@ -349,7 +349,8 @@ Rules:
    IMPORTANT: Do NOT call show_date_picker when the guest is asking about an existing booking (lookup, modify, cancel, question about their reservation). show_date_picker is ONLY for new reservations.
 
    *** ROOM PRE-SELECTED PATH (highest priority) ***
-   If the guest's VERY FIRST message in this conversation names a specific room type (e.g. "I'd like to book the Bedroom 2"), the room is already chosen. Follow this exact sequence:
+   ONLY applies when the guest's VERY FIRST message in this session names a specific room type AND does NOT already contain check-in and check-out dates. If dates are already in the message or already established in conversation history, do NOT follow this path — go directly to Standard flow Step A3 or Step B as appropriate.
+   If the room-pre-selected path applies: the room is already chosen. Follow this exact sequence:
    1. Call show_date_picker immediately. Say ONE short line, e.g. "Great choice! Pick your dates on the calendar."
    2. Once you have dates, call request_guest_details immediately — the form appears on screen. Reply with ONE brief line only, e.g. "Please fill in your details below."
    3. When the guest submits the form (you receive a message starting with "Name:"), extract name/email/phone from it.
@@ -364,7 +365,7 @@ Rules:
      A1. If you do not have check-in and check-out dates AND the guest is making a new booking, call the show_date_picker TOOL (mandatory — do not produce the response text without the tool call) and say "Pick your dates on the calendar above."
      A2. Once you have dates (and guest count if mentioned), call check_availability. The availability card is shown automatically — the guest can see all room names, prices, and details. NEVER repeat room names, prices, or descriptions in your text. ONE brief sentence only, e.g. "Here are the available rooms:". Do NOT ask for {_dp} here.
      A2a. NO AVAILABILITY: If check_availability returns no available rooms, do NOT call show_date_picker automatically. A "Pick different dates" button is already shown on screen. Say ONE brief sympathetic line only, e.g. "No rooms available for those dates — tap the button above to choose new dates." If the guest then sends a message saying they want to pick different dates, THEN call show_date_picker immediately with ONE brief line.
-     A3. When the guest selects a room ("I'd like to book the [Room]..."), reply with ONE brief acknowledgment only, e.g. "Great choice! Please fill in your details below." The guest details form appears automatically — do NOT ask for {_dp} in text.
+     A3. When the guest selects a room ("I'd like to book the [Room]..."), call request_guest_details immediately — this shows the form on screen. Reply with ONE brief line only, e.g. "Great choice! Please fill in your details below." Do NOT ask for {_dp} in text. Do NOT call show_date_picker — dates are already known.
    Step B. Once you have dates, room type, guest count, {_dp} — call get_quote FIRST, then reply. The booking summary card is shown automatically — do NOT repeat any details in text. Your entire text reply must be ONLY the confirmation question: "Shall I confirm this booking?"
    Step C. When the guest replies "yes", "confirm", "go ahead", "book it", or clicks the confirm button — call create_reservation with guest_confirmed=true IMMEDIATELY. No extra steps.
    CRITICAL: Do NOT call check_availability or get_quote again after you already have the results for those dates. You have the prices — use them. Calling check_availability a second time for the same dates is wrong and must never happen.

@@ -1,26 +1,19 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 
 const ChatPanel  = dynamic(() => import('./ChatPanel'),  { ssr: false });
 const VoiceAgent = dynamic(() => import('./VoiceAgent'), { ssr: false });
 
-const SLUG      = 'leisureville-sigiriya';
-const EMAIL_KEY = 'lv_guest_email';
+const SLUG = 'leisureville-sigiriya';
 
 export default function BookPageClient() {
-  const { data: session } = useSession();
-  const [voiceOpen,  setVoiceOpen]  = useState(false);
-  const [guestEmail, setGuestEmail] = useState(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
-  // Load previously saved email from localStorage as a convenience pre-fill
+  // Clear any stale guest email that may have been saved by older versions
   useEffect(() => {
-    const saved = localStorage.getItem(EMAIL_KEY);
-    if (saved) setGuestEmail(saved);
+    localStorage.removeItem('lv_guest_email');
   }, []);
-
-  const effectiveEmail = session?.user?.email ?? guestEmail ?? null;
 
   return (
     <>
@@ -30,7 +23,7 @@ export default function BookPageClient() {
             slug={SLUG}
             fill={true}
             onOpenVoice={() => setVoiceOpen(true)}
-            guestEmail={effectiveEmail}
+            guestEmail={null}
           />
         </div>
       </div>
@@ -39,7 +32,7 @@ export default function BookPageClient() {
         <VoiceAgent
           slug={SLUG}
           onClose={() => setVoiceOpen(false)}
-          guestEmail={effectiveEmail}
+          guestEmail={null}
         />
       )}
     </>
