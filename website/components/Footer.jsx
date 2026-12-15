@@ -21,6 +21,14 @@ const PersonIcon = () => (
   </svg>
 );
 
+// Contact details — keep in sync with property.json contact block
+const CONTACT = {
+  caretaker: 'Susantha (Caretaker)',
+  phones:    ['+94 66 228 6241', '+94 71 141 0549'],
+  email:     'leisureville@sltmobitel.lk',
+  address:   'Inamaluwa - Sigiriya Rd,\nKimbissa, Sri Lanka',
+};
+
 export default function Footer() {
   return (
     <footer style={{ background: '#140C04', color: 'rgba(255,255,255,0.7)', paddingTop: 72, paddingBottom: 36 }}>
@@ -72,22 +80,23 @@ export default function Footer() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', color: 'rgba(255,255,255,0.55)', alignItems: 'flex-start' }}>
                 <PersonIcon />
-                <span>Susantha (Caretaker)</span>
+                <span>{CONTACT.caretaker}</span>
               </div>
               <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', color: 'rgba(255,255,255,0.55)', alignItems: 'flex-start' }}>
                 <PhoneIcon />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <a href="tel:+94662286241" style={{ color: 'inherit', textDecoration: 'none' }}>+94 66 228 6241</a>
-                  <a href="tel:+94711410549" style={{ color: 'inherit', textDecoration: 'none' }}>+94 71 141 0549</a>
+                  {CONTACT.phones.map(p => (
+                    <a key={p} href={`tel:${p.replace(/\s/g, '')}`} style={{ color: 'inherit', textDecoration: 'none' }}>{p}</a>
+                  ))}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', color: 'rgba(255,255,255,0.55)', alignItems: 'flex-start' }}>
                 <MailIcon />
-                <a href="mailto:leisureville@sltmobitel.lk" style={{ color: 'inherit', textDecoration: 'none', wordBreak: 'break-all' }}>leisureville@sltmobitel.lk</a>
+                <a href={`mailto:${CONTACT.email}`} style={{ color: 'inherit', textDecoration: 'none', wordBreak: 'break-all' }}>{CONTACT.email}</a>
               </div>
               <div style={{ display: 'flex', gap: 10, fontSize: '0.84rem', color: 'rgba(255,255,255,0.55)', alignItems: 'flex-start' }}>
                 <PinIcon />
-                <span style={{ lineHeight: 1.55 }}>Inamaluwa - Sigiriya Rd,<br />Kimbissa, Sri Lanka</span>
+                <span style={{ lineHeight: 1.55 }}>{CONTACT.address.split('\n').map((l, i) => <span key={i}>{l}{i === 0 && <br />}</span>)}</span>
               </div>
             </div>
           </div>

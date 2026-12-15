@@ -131,12 +131,16 @@ def quote(db: Session, prop: Property, rt: RoomType, check_in: date, check_out: 
     n = len(nightly)
     subtotal = sum(x["room"] + x["meals"] for x in nightly)
 
+    sc    = round(subtotal * (prop.service_charge_pct or 0) / 100, 2)
+    taxes = round((subtotal + sc) * (prop.tax_pct or 0) / 100, 2)
+    total = round(subtotal + sc + taxes, 2)
+
     return {
         "room_type": rt.code, "room_name": rt.name, "nights": n, "units": units,
         "meal_plan": meal_plan, "currency": prop.currency,
         "nightly": nightly,
-        "subtotal": round(subtotal, 2), "service_charge": 0, "taxes": 0,
-        "total": round(subtotal, 2),
+        "subtotal": round(subtotal, 2), "service_charge": sc, "taxes": taxes,
+        "total": total,
         "avg_per_night": round(subtotal / n, 2),
     }
 
