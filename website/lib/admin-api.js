@@ -91,10 +91,6 @@ analytics:      (slug, from, to) => {
   createExperience: (slug, body) => request(`/api/admin/${slug}/experiences`, { method: "POST", body }),
   updateExperience: (slug, id, body) => request(`/api/admin/${slug}/experiences/${id}`, { method: "PATCH", body }),
   deleteExperience: (slug, id) => request(`/api/admin/${slug}/experiences/${id}`, { method: "DELETE" }),
-  transferOptions: (slug) => request(`/api/admin/${slug}/transfer-options`),
-  createTransferOption: (slug, body) => request(`/api/admin/${slug}/transfer-options`, { method: "POST", body }),
-  updateTransferOption: (slug, id, body) => request(`/api/admin/${slug}/transfer-options/${id}`, { method: "PATCH", body }),
-  deleteTransferOption: (slug, id) => request(`/api/admin/${slug}/transfer-options/${id}`, { method: "DELETE" }),
   blockedDates: (slug, { from: f, to: t } = {}) => {
     const p = new URLSearchParams();
     if (f) p.set("from_date", f);
