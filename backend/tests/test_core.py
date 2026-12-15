@@ -48,7 +48,7 @@ def test_quote_math(db):
     q = svc.quote(db, p, rt, ci, ci + timedelta(days=2), adults=2, meal_plan="RO")
     sub = 2 * 10000                      # 2 nights at LKR 10,000, RO (no meal add-on)
     assert q["subtotal"] == sub
-    assert q["total"] == round(sub * 1.10 * 1.18, 2)
+    assert q["total"] == sub             # tax_pct=0, service_charge_pct=0 on this property
 
 
 def test_base_rate_applies_for_all_dates(db):
