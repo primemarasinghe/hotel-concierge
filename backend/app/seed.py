@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 
 from . import rag, services as svc
 from .db import Base, SessionLocal, engine, init_db
-from .models import (Booking, Experience, PromoCode, Property, RoomType,
+from .models import (Booking, Experience, Property, RoomType,
                      ServiceRequest, TransferOption, TransferRequest)
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "properties"
@@ -117,23 +117,6 @@ def add_demo_activity(db, prop: Property) -> None:
     db.commit()
 
 
-def add_demo_promos(db, prop: Property) -> None:
-    if db.scalar(select(PromoCode).where(PromoCode.property_id == prop.id).limit(1)):
-        return
-    promos = [
-        PromoCode(property_id=prop.id, code="LV10", description="10% off your stay",
-                  discount_type="pct", discount_value=10, active=True),
-        PromoCode(property_id=prop.id, code="WELCOME2000", description="LKR 2,000 welcome discount",
-                  discount_type="fixed", discount_value=2000, active=True),
-        PromoCode(property_id=prop.id, code="SIGIRIYA20", description="Dry Season 20% off (2+ nights)",
-                  discount_type="pct", discount_value=20, min_nights=2,
-                  valid_from=date(2027, 1, 8), valid_to=date(2027, 3, 31), active=True),
-    ]
-    db.add_all(promos)
-    db.commit()
-    print(f"  {prop.slug}: {len(promos)} demo promo codes added")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true")
@@ -147,7 +130,6 @@ def main():
             prop = upsert_property(db, folder)
             if args.demo:
                 add_demo_activity(db, prop)
-                add_demo_promos(db, prop)
     print("Seed complete.")
 
 

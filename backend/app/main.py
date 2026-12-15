@@ -25,7 +25,7 @@ from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .models import (BlockedDate, Booking, Conversation, Experience, KnowledgeChunk, Message,
                      Property, RoomType, ServiceRequest, TransferOption, TransferRequest)
-from .ratelimit import ip_limiter, login_limiter, lookup_limiter, session_limiter, view_limiter
+from .ratelimit import ip_limiter, login_limiter, lookup_limiter, session_limiter, view_limiter, wa_limiter
 
 try:
     from google.oauth2 import id_token as _google_id_token
@@ -2716,6 +2716,12 @@ def whatsapp_inbound(
     # Skip retries we have already processed
     if idempotency_key and _wa_seen(idempotency_key):
         return {"reply": None}  # 200 OK, no duplicate send
+
+    # Rate limit per customer number — 20 messages / hour
+    customer_key = payload.get("customer_number", _client_ip(request))
+    ok, retry_after = wa_limiter.check(customer_key)
+    if not ok:
+        return {"reply": f"You're sending messages too quickly. Please wait {retry_after // 60 + 1} minute(s) before trying again."}
 
     # Only handle text messages; ignore images / documents / etc. gracefully
     message_type = payload.get("message_type", "text")

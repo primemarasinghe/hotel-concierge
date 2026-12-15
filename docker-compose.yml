@@ -33,13 +33,6 @@ services:
     ports:
       - "8000:8000"
 
-  frontend:
-    build: ./frontend
-    depends_on:
-      - backend
-    ports:
-      - "8080:80"
-
   website:
     build: ./website
     env_file: .env
@@ -47,7 +40,7 @@ services:
       API_URL: http://backend:8000
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3001}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      ADMIN_EMAILS: primeshmarasingha@gmail.com
+      ADMIN_EMAILS: ${ALLOWED_ADMIN_EMAILS}
     depends_on:
       - backend
     ports:

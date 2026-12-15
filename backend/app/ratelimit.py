@@ -47,3 +47,6 @@ view_limiter = RateLimiter(max_requests=120, window_seconds=3600)
 
 # Admin login: 5 attempts / 15 min per IP — stops password brute-force
 login_limiter = RateLimiter(max_requests=5, window_seconds=900)
+
+# WhatsApp: 20 messages / hour per customer number — covers a full booking conversation
+wa_limiter = RateLimiter(max_requests=20, window_seconds=3600)

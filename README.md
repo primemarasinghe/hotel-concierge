@@ -195,7 +195,6 @@ Access at `/admin`. Supports Google OAuth (`GOOGLE_CLIENT_ID`) or email + passwo
 | **Rooms** | Room type CRUD — name, rate, inventory, amenities, image |
 | **Analytics** | Total revenue hero · KPI cards (lead time, avg stay, cancellation rate) · 12-month revenue trend · 6-month occupancy · Booking sources · Lead-time distribution · Room performance |
 | **Experiences** | Nearby attractions CRUD — category, description, price, tags, family-friendly |
-| **Promo Codes** | Percentage or fixed-amount discount codes · Expiry, min nights, max uses |
 | **Transfer Options** | Vehicle options (route, vehicle type, capacity, price, duration) |
 | **Blocked Dates** | Block single days or date ranges with an inline calendar picker · Per-room or all-rooms scope · Reason tags (SLT Internal / Maintenance / Manual) · Already-blocked dates highlighted in picker · Blocked dates shown as red stripes in Calendar tab and in guest calendar |
 | **Service Requests** | In-stay guest requests · Status management (open → in progress → done) |
