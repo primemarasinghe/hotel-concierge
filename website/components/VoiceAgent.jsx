@@ -738,7 +738,10 @@ export default function VoiceAgent({ slug, onClose, guestEmail = null }) {
     playCtxRef.current = playCtx;
 
     // Connect directly to backend — Next.js rewrites don't proxy WebSockets
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const apiBase = process.env.NEXT_PUBLIC_API_URL ||
+      (typeof window !== "undefined"
+        ? `${window.location.protocol}//${window.location.host}`
+        : "http://localhost:8000");
     const wsBase = apiBase.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
     const emailParam = guestEmail ? `?email=${encodeURIComponent(guestEmail)}` : "";
     const ws = new WebSocket(`${wsBase}/api/properties/${slug}/voice/realtime${emailParam}`);

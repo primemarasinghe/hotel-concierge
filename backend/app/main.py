@@ -13,7 +13,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPE
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from openai import AsyncOpenAI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
@@ -2031,10 +2031,24 @@ def admin_update_settings(body: SettingsBody, prop: Property = Depends(get_prope
 
 # ── Property operational settings ─────────────────────────────────────────────
 
+def _validate_iana_tz(v: str) -> str:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo(v)
+    except (ZoneInfoNotFoundError, KeyError):
+        raise ValueError(f"'{v}' is not a valid IANA timezone")
+    return v
+
+
 class PropertySettingsBody(BaseModel):
     check_in_time: str = Field("14:00", pattern=r"^\d{2}:\d{2}$")
     check_out_time: str = Field("11:00", pattern=r"^\d{2}:\d{2}$")
     timezone: str = Field("Asia/Colombo", min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, v: str) -> str:
+        return _validate_iana_tz(v)
     weekend_uplift_pct: float = Field(0, ge=0, le=100)
     weekend_days: list[int] = Field(default_factory=lambda: [4, 5])
     meal_plans: dict = Field(default_factory=lambda: {"RO": 0})
@@ -2356,7 +2370,7 @@ async def voice_realtime_ws(websocket: WebSocket, slug: str, db: Session = Depen
         await websocket.close()
         return
 
-    prop = db.query(Property).filter(Property.slug == slug).first()
+    prop = db.scalar(select(Property).where(Property.slug == slug))
     if not prop:
         await websocket.send_text(json.dumps({"type": "error", "error": {"message": "Property not found."}}))
         await websocket.close()
