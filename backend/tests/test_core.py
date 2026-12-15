@@ -40,8 +40,8 @@ def future(p, days):
 
 def test_quote_math(db):
     p = prop(db)
-    rt = svc.room_type_by_code(db, p, "MB")
-    # pick a Mon->Wed stay with no season
+    rt = svc.room_type_by_code(db, p, "BR2")
+    # pick a Mon->Wed stay (no weekend uplift)
     ci = future(p, 3)
     while ci.weekday() != 0:
         ci += timedelta(days=1)
@@ -53,7 +53,7 @@ def test_quote_math(db):
 
 def test_base_rate_applies_for_all_dates(db):
     p = prop(db)
-    rt = svc.room_type_by_code(db, p, "MB")
+    rt = svc.room_type_by_code(db, p, "BR2")
     from datetime import date
     q = svc.quote(db, p, rt, date(2026, 12, 24), date(2026, 12, 25), 2)
     assert q["nightly"][0]["room"] == round(10000 * 1.0, 2)
@@ -62,31 +62,31 @@ def test_base_rate_applies_for_all_dates(db):
 def test_booking_reduces_availability_and_blocks_overbooking(db):
     p = prop(db)
     ci, co = future(p, 40), future(p, 42)
-    rt = svc.room_type_by_code(db, p, "MB")        # single unit
+    rt = svc.room_type_by_code(db, p, "BR2")       # single unit
     assert svc.units_available(db, rt, ci, co) == 1
-    b = svc.create_booking(db, p, room_type_code="MB", check_in=ci, check_out=co, adults=2,
+    b = svc.create_booking(db, p, room_type_code="BR2", check_in=ci, check_out=co, adults=2,
                            guest_name="Test Guest", email="T@Example.com", phone="+94770000000")
     assert b.status == "pending" and b.reference.startswith("LV-") and b.email == "t@example.com"
     assert svc.units_available(db, rt, ci, co) == 0
     with pytest.raises(svc.BookingError, match="no longer available"):
-        svc.create_booking(db, p, room_type_code="MB", check_in=future(p, 41), check_out=future(p, 43),
+        svc.create_booking(db, p, room_type_code="BR2", check_in=future(p, 41), check_out=future(p, 43),
                            adults=2, guest_name="X", email="x@x.com", phone="+94770000001")
     # back-to-back stay is fine (checkout day is free)
-    svc.create_booking(db, p, room_type_code="MB", check_in=co, check_out=future(p, 44), adults=1,
+    svc.create_booking(db, p, room_type_code="BR2", check_in=co, check_out=future(p, 44), adults=1,
                        guest_name="Next Guest", email="n@x.com", phone="+94770000002")
 
 
 def test_occupancy_and_children_rules(db):
     p = prop(db)
-    # MB max_adults=2; booking with 3 adults must be rejected
+    # BR2 max_adults=4; booking 5 adults in 1 unit must be rejected
     with pytest.raises(svc.BookingError, match="sleeps"):
-        svc.create_booking(db, p, room_type_code="MB", check_in=future(p, 50), check_out=future(p, 51),
-                           adults=3, children=0, guest_name="A", email="a@a.com", phone="+94770000003")
-    # 3 adults + 2 children: MB needs 2 units (only 1 available), BR2 fits in 1 unit
+        svc.create_booking(db, p, room_type_code="BR2", check_in=future(p, 50), check_out=future(p, 51),
+                           adults=5, children=0, guest_name="A", email="a@a.com", phone="+94770000003")
+    # 3 adults + 2 children: fits in 1 unit of each room type
     res = svc.search_availability(db, p, future(p, 50), future(p, 52), adults=3, children=2)
     by = {r["room_type"]: r for r in res}
-    assert by["MB"]["available"] is False and by["MB"]["units_needed"] == 2
     assert by["BR2"]["available"] and by["BR2"]["units_needed"] == 1
+    assert by["BR3"]["available"] and by["BR3"]["units_needed"] == 1
 
 
 def test_past_dates_rejected(db):
@@ -140,7 +140,7 @@ def test_agent_requires_confirmation(db):
     db.add(conv); db.commit()
     agent = ConciergeAgent(db, p, conv)
     tools = {t.name: t for t in agent.tools()}
-    args = dict(room_type_code="MB", check_in=str(future(p, 60)), check_out=str(future(p, 62)),
+    args = dict(room_type_code="BR2", check_in=str(future(p, 60)), check_out=str(future(p, 62)),
                 adults=2, guest_name="Agent Guest", email="ag@x.com", phone="+94770000005")
     out = json.loads(tools["create_reservation"].invoke({**args, "guest_confirmed": False}))
     assert "Not executed" in out["error"]
@@ -156,7 +156,7 @@ class ScriptedLLM:
         self.turns = [
             AIMessage("", tool_calls=[{"id": "c1", "name": "check_availability",
                                        "args": {"check_in": ScriptedLLM.ci, "check_out": ScriptedLLM.co, "adults": 2}}]),
-            AIMessage("We have the Master Bedroom available."),
+            AIMessage("We have Bedroom 2 available."),
         ]
         self.seen = []
 
@@ -179,7 +179,7 @@ def test_chat_endpoint_end_to_end(monkeypatch):
 
     r = client.post("/api/properties/leisureville-sigiriya/chat", json={"session_id": "e2e-session-0001", "message": "Room for 2?"})
     assert r.status_code == 200, r.text
-    assert "Master" in r.json()["reply"]
+    assert "Bedroom" in r.json()["reply"]
     hist = client.get("/api/properties/leisureville-sigiriya/chat/e2e-session-0001").json()["messages"]
     assert [m["role"] for m in hist] == ["user", "assistant"]
 

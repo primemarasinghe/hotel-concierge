@@ -109,8 +109,8 @@ export default function Footer() {
             {[
               { label: 'Check-in', value: 'From 2:00 PM' },
               { label: 'Check-out', value: 'By 11:00 AM' },
-              { label: 'Rate', value: 'LKR 6,900 / night' },
-              { label: 'Rooms', value: '3 (all A/C)' },
+              { label: 'Rate', value: 'LKR 10,000 / night' },
+              { label: 'Rooms', value: '2 (all A/C)' },
               { label: 'Capacity', value: 'Up to 4 per room' },
             ].map(({ label, value }) => (
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10, fontSize: '0.82rem', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 10 }}>

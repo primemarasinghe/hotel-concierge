@@ -40,6 +40,7 @@ async def _cleanup_limiters():
         session_limiter.cleanup()
         ip_limiter.cleanup()
         lookup_limiter.cleanup()
+        wa_limiter.cleanup()
 
 
 def _dispatch_review_emails() -> int:

@@ -19,9 +19,6 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://hotel:hotel@db:5432/hotel
-      GOOGLE_APPLICATION_CREDENTIALS: /app/service-account.json
-    volumes:
-      - ./backend/service-account.json:/app/service-account.json:ro
     depends_on:
       db:
         condition: service_healthy

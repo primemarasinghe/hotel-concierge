@@ -278,7 +278,7 @@ export default async function HomePage() {
               },
               {
                 title: 'Bathrooms',
-                desc: 'Master Bedroom has a private en-suite bathroom. Bedrooms 2 & 3 share a well-appointed bathroom with hot water.',
+                desc: 'Bedrooms 2 and 3 share a well-appointed bathroom with hot water throughout.',
                 icon: (
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 12h16a1 1 0 0 1 1 1v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2h3v2.25"/>
@@ -360,7 +360,7 @@ export default async function HomePage() {
             {[
               {
                 title: 'Air Conditioned Rooms',
-                desc: 'All 3 bedrooms have air conditioning to keep you cool in Sri Lanka\'s tropical heat. Sleep comfortably all year round.',
+                desc: 'Both bedrooms have air conditioning to keep you cool in Sri Lanka\'s tropical heat. Sleep comfortably all year round.',
                 icon: (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M8 2v20M16 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/>
@@ -378,7 +378,7 @@ export default async function HomePage() {
               },
               {
                 title: 'Bathrooms with Hot Water',
-                desc: 'Master Bedroom has a private en-suite bathroom. Bedrooms 2 & 3 share a well-appointed bathroom — hot water throughout.',
+                desc: 'Bedrooms 2 and 3 share a well-appointed bathroom with hot water throughout.',
                 icon: (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 12h16a1 1 0 0 1 1 1v3a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2h3v2.25"/>
@@ -404,8 +404,8 @@ export default async function HomePage() {
                 ),
               },
               {
-                title: 'Up to 12 Guests Total',
-                desc: 'Book one room or the whole bungalow. With 3 rooms at 4 guests each, Leisureville fits families and groups of up to 12.',
+                title: 'Up to 8 Guests Total',
+                desc: 'Book one room or the whole bungalow. With 2 rooms at 4 guests each, Leisureville fits families and groups of up to 8.',
                 icon: (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>

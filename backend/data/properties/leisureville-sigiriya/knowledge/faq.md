@@ -11,7 +11,7 @@ Rooms are priced at LKR 10,000 per room per night. The bungalow has 2 bedrooms, 
 Payment details will be provided by the SLT-MOBITEL Leisureville reservations office when confirming your booking. Contact them at 0112021340 (weekdays, 9 AM – 5 PM).
 
 # Cancellation policy
-Free cancellation is available up to 7 days before arrival. Cancellations made within 7 days of arrival, or no-shows, are charged one night per booked room. During peak season (December 20 – January 7), cancellations within 14 days are non-refundable.
+Free cancellation is available up to 7 days before arrival. Cancellations made within 7 days of arrival, or no-shows, are charged one night per booked room.
 
 # Maximum guests
 The bungalow accommodates up to 8 guests across the 2 bedrooms: Bedroom 2 (up to 4) and Bedroom 3 (up to 4). Extra guests cannot be accommodated.
