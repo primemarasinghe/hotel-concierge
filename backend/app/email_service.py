@@ -38,8 +38,8 @@ def _guests(adults: int, children: int) -> str:
     return s
 
 
-def _smtp_send(to: str, subject: str, html: str, from_name: str | None = None) -> None:
-    from_addr = settings.email_from or settings.smtp_user
+def _smtp_send(to: str, subject: str, html: str, from_name: str | None = None, from_addr: str | None = None) -> None:
+    from_addr = from_addr or settings.email_from or settings.smtp_user
     name = from_name or settings.email_from_name
     from_hdr = (f"{name} <{from_addr}>" if name else from_addr)
     msg = MIMEMultipart("alternative")
@@ -62,11 +62,11 @@ def _smtp_send(to: str, subject: str, html: str, from_name: str | None = None) -
             s.sendmail(from_addr, to, msg.as_string())
 
 
-def _send(to: str, subject: str, html: str, from_name: str | None = None) -> None:
+def _send(to: str, subject: str, html: str, from_name: str | None = None, from_addr: str | None = None) -> None:
     if not _ready() or not to:
         return
     try:
-        _smtp_send(to, subject, html, from_name)
+        _smtp_send(to, subject, html, from_name, from_addr)
     except Exception as exc:
         print(f"[email] ✗ → {to}: {exc}")
 
@@ -233,7 +233,7 @@ def booking_received(d: dict, prop: dict) -> None:
     )
     _send(d["email"],
           f"Booking received — {d['reference']} | {prop['name']}",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def booking_confirmed(d: dict, prop: dict, payment_id: str = "") -> None:
@@ -260,7 +260,7 @@ def booking_confirmed(d: dict, prop: dict, payment_id: str = "") -> None:
     )
     _send(d["email"],
           f"Booking confirmed ✓ — {d['reference']} | {prop['name']}",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def booking_cancelled(d: dict, prop: dict) -> None:
@@ -282,7 +282,7 @@ def booking_cancelled(d: dict, prop: dict) -> None:
     )
     _send(d["email"],
           f"Booking cancelled — {d['reference']} | {prop['name']}",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def review_request(d: dict, prop: dict) -> None:
@@ -308,7 +308,7 @@ def review_request(d: dict, prop: dict) -> None:
     )
     _send(d["email"],
           f"How was your stay? — {prop['name']}",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def pre_arrival(d: dict, prop: dict) -> None:
@@ -331,7 +331,7 @@ def pre_arrival(d: dict, prop: dict) -> None:
         note=(f"Have any questions, special requests, or need directions to the villa? "
               f"Reply to this email or call us on {prop.get('phone', '')} — we're looking forward to welcoming you."),
     )
-    _send(d["email"], f"Your stay is coming up — {prop['name']}", html, from_name=prop["name"])
+    _send(d["email"], f"Your stay is coming up — {prop['name']}", html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def staff_new_booking(d: dict, prop: dict) -> None:
@@ -364,7 +364,7 @@ def staff_new_booking(d: dict, prop: dict) -> None:
     )
     _send(settings.staff_email,
           f"New booking: {d['reference']} — {d['guest_name']} (check-in {d['check_in'][:10]})",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def booking_pending_payment(d: dict, prop: dict) -> None:
@@ -384,7 +384,7 @@ def booking_pending_payment(d: dict, prop: dict) -> None:
     )
     _send(d["email"],
           f"Complete payment to confirm — {d['reference']} | {prop['name']}",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))
 
 
 def staff_booking_confirmed(d: dict, prop: dict) -> None:
@@ -416,4 +416,4 @@ def staff_booking_confirmed(d: dict, prop: dict) -> None:
     )
     _send(settings.staff_email,
           f"Booking confirmed: {d['reference']} — {d['guest_name']} (check-in {d['check_in'][:10]})",
-          html, from_name=prop["name"])
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))

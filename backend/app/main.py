@@ -1942,13 +1942,14 @@ def admin_test_email(prop: Property = Depends(get_property)):
                 title="SMTP test successful ✓",
                 subtitle=f"Email notifications are correctly configured for {prop.name}.",
                 rows=[
-                    ("From",      settings.email_from or settings.smtp_user),
+                    ("From",      pd.get("contact_email") or settings.email_from or settings.smtp_user),
                     ("Host",      f"{settings.smtp_host}:{settings.smtp_port}"),
                     ("Recipient", target),
                 ],
                 note="This is a test email sent from the admin panel. No action required.",
             ),
             from_name=prop.name,
+            from_addr=pd.get("contact_email"),
         )
         return {"sent_to": target}
     except Exception as exc:
