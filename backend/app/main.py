@@ -251,6 +251,12 @@ def _rate_check_chat(request: Request, body: "ChatIn"):
 
 # ---------------- public (guest widget) ----------------
 
+@app.get("/")
+def root():
+    """Root health check — required by the WhatsApp gateway Health button."""
+    return {"ok": True}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "llm_configured": bool(settings.openai_api_key)}
@@ -2661,3 +2667,105 @@ VOICE SESSION RULES — you are speaking aloud, not texting. These override the 
             await websocket.close()
         except Exception:
             pass
+
+
+# ---------------- WhatsApp Gateway (ADA SLTMobitel) ----------------
+
+# In-memory idempotency store — retries from the gateway carry the same
+# Idempotency-Key; we skip them so the guest doesn't get duplicate replies.
+# Capped at 2000 entries; oldest entries are dropped when the cap is reached.
+from collections import deque as _deque
+
+_WA_SEEN_KEYS: set[str]   = set()
+_WA_SEEN_QUEUE: _deque     = _deque(maxlen=2000)
+
+def _wa_seen(key: str) -> bool:
+    """Return True (duplicate) and do nothing, or record the key and return False."""
+    if key in _WA_SEEN_KEYS:
+        return True
+    if len(_WA_SEEN_QUEUE) == _WA_SEEN_QUEUE.maxlen:
+        evict = _WA_SEEN_QUEUE[0]       # oldest entry (deque will drop it on append)
+        _WA_SEEN_KEYS.discard(evict)
+    _WA_SEEN_QUEUE.append(key)
+    _WA_SEEN_KEYS.add(key)
+    return False
+
+
+@app.post("/whatsapp/inbound")
+def whatsapp_inbound(
+    request: Request,
+    payload: dict,
+    background_tasks: BackgroundTasks,
+    x_gateway_secret: str = Header(default="", alias="X-Gateway-Secret"),
+    idempotency_key: str  = Header(default="", alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+):
+    """Inbound webhook for the ADA WhatsApp Gateway (SLTMobitel).
+
+    The gateway POSTs each customer message here and expects {"reply": "..."}.
+    Set WA_GATEWAY_SECRET, WA_PROJECT_CODE and WA_SLUG in .env to enable.
+    """
+    # Reject if the integration is not configured
+    if not settings.wa_gateway_secret:
+        raise HTTPException(503, "WhatsApp integration is not configured.")
+
+    # Verify gateway identity — constant-time compare prevents timing attacks
+    if not _hmac.compare_digest(x_gateway_secret, settings.wa_gateway_secret):
+        raise HTTPException(401, "Invalid gateway secret.")
+
+    # Skip retries we have already processed
+    if idempotency_key and _wa_seen(idempotency_key):
+        return {"reply": None}  # 200 OK, no duplicate send
+
+    # Only handle text messages; ignore images / documents / etc. gracefully
+    message_type = payload.get("message_type", "text")
+    user_text    = (payload.get("message") or payload.get("text") or "").strip()
+
+    if message_type not in ("text", "voice") or not user_text:
+        return {"reply": "Sorry, I can only handle text messages right now. Please type your question."}
+
+    # Look up the property this WhatsApp number serves
+    prop = db.scalar(select(Property).where(Property.slug == settings.wa_slug))
+    if not prop:
+        raise HTTPException(503, f"Property '{settings.wa_slug}' not found in database.")
+
+    # conversation_key is stable per project + customer — use it as the session ID.
+    # Prefix with "wa:" to keep it separate from web widget sessions.
+    conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
+    session_id = f"wa:{conv_key}"[:64]
+
+    conv = db.get(Conversation, session_id)
+    if not conv:
+        conv = Conversation(id=session_id, property_id=prop.id)
+        db.add(conv)
+        db.commit()
+
+    agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
+    try:
+        reply = agent.run(user_text)
+    except Exception as e:
+        db.rollback()
+        contact = (prop.contact or {}).get("phone", "the front desk")
+        reply = f"Sorry, I'm having trouble right now. Please try again in a moment or contact us at {contact}."
+        agent.tools_used.append(f"error:{type(e).__name__}")
+
+    db.add_all([
+        Message(conversation_id=conv.id, role="user",      content=user_text),
+        Message(conversation_id=conv.id, role="assistant", content=reply,
+                tools_used=agent.tools_used, events=agent.events),
+    ])
+    conv.last_at = datetime.now(timezone.utc)
+    db.commit()
+
+    # Fire booking emails (same logic as the web chat endpoint)
+    pd = _prop_email_data(prop)
+    for event in agent.events:
+        if event["type"] == "booking_created":
+            ref = event["data"]["reference"]
+            b = db.scalar(select(Booking).where(Booking.reference == ref))
+            if b and not settings.payhere_merchant_id:
+                bd = _booking_email_data(b)
+                background_tasks.add_task(em.booking_received, bd, pd)
+                background_tasks.add_task(em.staff_new_booking, bd, pd)
+
+    return {"reply": reply}

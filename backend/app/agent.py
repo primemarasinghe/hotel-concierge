@@ -106,9 +106,11 @@ NEEDS_CONFIRM = {"error": "Not executed: summarise the details and total for the
 
 
 class ConciergeAgent:
-    def __init__(self, db: Session, prop: Property, conversation: Conversation, session_start: int | None = None):
+    def __init__(self, db: Session, prop: Property, conversation: Conversation,
+                 session_start: int | None = None, whatsapp_mode: bool = False):
         self.db, self.prop, self.conv = db, prop, conversation
         self.session_start = session_start  # number of DB messages that existed when the widget opened
+        self.whatsapp_mode = whatsapp_mode
         self.events: list[dict] = []
         self.tools_used: list[str] = []
 
@@ -392,7 +394,31 @@ In-stay service rules:
     b. If the guest cannot find their reference, accept their name plus check-in date as an alternative identifier — pass whatever you have to the tool.
     c. Once you have the guest's name (and ideally their booking reference), call log_service_request IMMEDIATELY — do NOT ask "shall I log this?" or any other confirmation. The guest already asked; just do it.
     d. After the tool returns, tell the guest warmly that the request has been logged and the team will attend to it shortly, quoting the reference number.
-""" + (f'\n18. GUEST EMAIL (pre-filled): The guest is logged in and their email "{_ge}" is already filled in the form automatically. NEVER ask for email. Only ask for full name and phone number.' if _ge else "")
+""" + (f'\n18. GUEST EMAIL (pre-filled): The guest is logged in and their email "{_ge}" is already filled in the form automatically. NEVER ask for email. Only ask for full name and phone number.' if _ge else "") + ("""
+
+--- WhatsApp mode ---
+You are replying over WhatsApp. There are NO interactive UI elements — no calendar widget, no booking forms, no room image cards. Follow all the same booking rules above but adapt how you communicate:
+
+WA1. Dates — When booking intent is detected and you call show_date_picker, your text reply MUST ask the guest to type their dates: "Please type your check-in and check-out dates, e.g.:\n*Check-in: 22 Dec 2026*\n*Check-out: 25 Dec 2026*"
+     The same date format exception still applies: if the guest's message already contains "Check-in:" and "Check-out:", extract the dates directly and proceed — do NOT call show_date_picker again.
+
+WA2. Guest details — When you call request_guest_details, your text reply MUST ask: "Please send me your full name, email address, and phone number. You can type them like:\nJohn Silva, john@example.com, +94771234567"
+     When the guest replies with their details (even without labels), extract name, email and phone from the message and proceed.
+
+WA3. Availability results — After check_availability, there is no visual card. List available rooms in readable text, e.g.:
+     "Here are the available rooms for your dates:
+     1. *Garden Suite* — LKR 10,000/night, sleeps 2 adults
+     2. *Pool Villa* — LKR 15,000/night, sleeps 4 adults
+     Reply with the room number or name to book."
+
+WA4. Quote — After get_quote, state the breakdown clearly: room name, dates, number of nights, price per night, total. Keep it concise.
+
+WA5. Booking confirmed — After create_reservation, reply with the reference number and key details (room, check-in, check-out, total) in text. The guest needs this information.
+
+WA6. Never say "calendar above", "tap the button", "see the card", "fill in the form" or anything that implies a UI widget. Everything must be communicated in text.
+
+WA7. Keep replies short and readable on a phone — use line breaks generously, use *bold* for key items (dates, amounts, reference), keep each message under 300 words.
+""" if self.whatsapp_mode else "")
 
     def _history(self) -> list:
         all_msgs = self.conv.messages

@@ -2,7 +2,9 @@
 
 A full-stack AI-powered concierge and booking platform for hotels, villas, guesthouses, and holiday apartments. Guests chat through an embeddable widget on the property website; staff manage everything from a warm-themed admin dashboard.
 
-**The AI concierge can:** answer room and policy questions (RAG over each property's knowledge base) · check live availability · quote exact rates (weekends, meal plans) · create, look up, modify and cancel reservations · arrange airport transfers · recommend nearby experiences · validate promo codes · log in-stay service requests · hand off to a human agent.
+**The AI concierge can:** answer room and policy questions (RAG over each property's knowledge base) · check live availability · quote exact rates (weekends, meal plans) · create, look up, modify and cancel reservations · arrange airport transfers · recommend nearby experiences · log in-stay service requests · hand off to a human agent.
+
+**Channels:** Embeddable chat widget · Full-page chat · Voice agent (WebRTC) · WhatsApp (via ADA Gateway)
 
 **Live property:** Leisureville Sigiriya — a holiday bungalow in Kimbissa, Sigiriya, Sri Lanka.
 
@@ -20,6 +22,7 @@ A full-stack AI-powered concierge and booking platform for hotels, villas, guest
 | **Database** | PostgreSQL 16 + pgvector |
 | **Email** | stdlib smtplib (STARTTLS) via FastAPI BackgroundTasks |
 | **Auth** | Per-property JWT (24 h) + Google OAuth + global admin token |
+| **WhatsApp** | ADA WhatsApp Gateway (SLTMobitel) — `POST /whatsapp/inbound` |
 | **Deployment** | Docker Compose |
 
 ---
@@ -92,29 +95,33 @@ hotel-concierge/
 ## How It Works
 
 ```
-Guest types a message
-   │
-   ▼
-ChatPanel.jsx  →  POST /api/properties/{slug}/chat/stream  (SSE)
-   │
-   ▼
-FastAPI  →  ConciergeAgent (LangChain, tools scoped to ONE property)
-              │
-              ├── show_date_picker        list_room_types
-              ├── check_availability      get_quote
-              ├── create_reservation      lookup_reservation
-              ├── modify_reservation      cancel_reservation
-              ├── list_transfer_options   book_transfer
-              ├── search_knowledge ──►  pgvector
-              ├── request_guest_details   prefill_guest_details
-              ├── recommend_experiences   log_service_request
-              └── request_human
-              │
-              ▼
-          services.py  (availability check, pricing, booking lock)
-              │
-              ▼
-          PostgreSQL
+Web / Voice                              WhatsApp
+──────────────────────────────           ───────────────────────────
+Guest types / speaks a message           Customer sends WhatsApp message
+   │                                        │
+   ▼                                        ▼
+ChatPanel.jsx / VoiceAgent.jsx           ADA WhatsApp Gateway (SLTMobitel)
+POST /api/properties/{slug}/chat/stream     │
+   │                                     POST /whatsapp/inbound
+   └────────────────────┬────────────────────┘
+                        ▼
+           FastAPI  →  ConciergeAgent  (LangChain, tools scoped to ONE property)
+                          │
+                          ├── show_date_picker        list_room_types
+                          ├── check_availability      get_quote
+                          ├── create_reservation      lookup_reservation
+                          ├── modify_reservation      cancel_reservation
+                          ├── list_transfer_options   book_transfer
+                          ├── search_knowledge ──►  pgvector
+                          ├── request_guest_details   prefill_guest_details
+                          ├── recommend_experiences   log_service_request
+                          └── request_human
+                          │
+                          ▼
+                      services.py  (availability check, pricing, booking lock)
+                          │
+                          ▼
+                      PostgreSQL
 ```
 
 **Key design decisions:**
@@ -275,6 +282,36 @@ Key `property.json` fields:
 
 ---
 
+## WhatsApp Integration (ADA Gateway)
+
+The backend includes a WhatsApp inbound endpoint that connects to the SLTMobitel ADA gateway. When configured, customers can chat with the AI concierge over WhatsApp — the same booking flow works via text, with no UI widgets needed.
+
+**Endpoint:** `POST /whatsapp/inbound`
+**Health check:** `GET /` → returns `{"ok": true}` (required by the gateway Health button)
+
+**Setup (after receiving credentials from gateway admin):**
+
+1. Add to `.env`:
+   ```
+   WA_GATEWAY_SECRET=<secret from portal>
+   WA_PROJECT_CODE=<project code>
+   WA_SLUG=leisureville-sigiriya
+   ```
+2. Deploy the backend to a public HTTPS URL (the gateway cannot reach localhost)
+3. In the developer portal → **Connect agent**:
+   - **Base URL:** `https://your-backend-domain`
+   - **Inbound path:** `/whatsapp/inbound`
+   - **Reply mode:** Agent
+4. Use the portal **Test message** button to verify the connection
+
+**How it works:**
+- Each customer WhatsApp number gets its own conversation thread (keyed by `conversation_key`)
+- The same `ConciergeAgent` runs in WhatsApp mode: no calendar/form widgets — it asks for dates and guest details as plain text
+- Conversations appear in the admin **Conversations** tab alongside web chat sessions (prefixed `wa:`)
+- Bookings created via WhatsApp trigger the same confirmation emails as web bookings
+
+---
+
 ## Database Migrations
 
 Migrations run automatically on startup via `init_db()`.
@@ -325,3 +362,6 @@ Coverage includes: pricing maths, weekend uplift, overbooking protection, occupa
 | `PAYHERE_NOTIFY_URL` | No | Publicly reachable URL for PayHere IPN callbacks |
 | `PAYHERE_RETURN_URL` | No | Where PayHere redirects after successful payment |
 | `PAYHERE_CANCEL_URL` | No | Where PayHere redirects on payment cancel |
+| `WA_GATEWAY_SECRET` | No | ADA WhatsApp Gateway secret (enables WhatsApp integration) |
+| `WA_PROJECT_CODE` | No | Gateway project code assigned by admin |
+| `WA_SLUG` | No | Property slug this WhatsApp number serves (default: `leisureville-sigiriya`) |

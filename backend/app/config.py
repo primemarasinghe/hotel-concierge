@@ -50,5 +50,15 @@ class Settings(BaseSettings):
     payhere_return_url: str = ""
     payhere_cancel_url: str = ""
 
+    # ── WhatsApp Gateway (optional — ADA SLTMobitel) ─────────────────────────
+    # Credentials are assigned by the gateway admin when your project is created.
+    # Portal: https://wa-gateway.raccoon-ai.io/ui/#/portal
+    # WA_GATEWAY_SECRET  — the gateway sends this in X-Gateway-Secret; we reject mismatches
+    # WA_PROJECT_CODE    — identifies our project (sent back in X-Gateway-Project)
+    # WA_SLUG            — which property this WhatsApp number serves
+    wa_gateway_secret: str = ""
+    wa_project_code: str = ""
+    wa_slug: str = "leisureville-sigiriya"
+
 
 settings = Settings()
