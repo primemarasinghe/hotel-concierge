@@ -714,7 +714,7 @@ def room_unavailable_dates(room_code: str, prop: Property = Depends(get_property
     rt = db.scalar(select(RoomType).where(RoomType.property_id == prop.id, RoomType.code == room_code.upper()))
     if not rt:
         raise HTTPException(status_code=404, detail="Room type not found")
-    today = date.today()
+    today = svc.today_at(prop)
     unavailable = []
     current = today
     while current <= today + timedelta(days=13):
@@ -728,7 +728,7 @@ def room_unavailable_dates(room_code: str, prop: Property = Depends(get_property
 @app.get("/api/properties/{slug}/blocked-dates")
 def public_blocked_dates(prop: Property = Depends(get_property), db: Session = Depends(get_db)):
     """Return property-wide blocked dates within the next 14 days for the guest calendar."""
-    today = date.today()
+    today = svc.today_at(prop)
     max_date = today + timedelta(days=13)
     dates = db.scalars(
         select(BlockedDate.date).where(
@@ -744,7 +744,7 @@ def public_blocked_dates(prop: Property = Depends(get_property), db: Session = D
 @app.get("/api/properties/{slug}/fully-booked-dates")
 def fully_booked_dates(prop: Property = Depends(get_property), db: Session = Depends(get_db)):
     """Return dates within the next 14 days where every room type has zero availability."""
-    today = date.today()
+    today = svc.today_at(prop)
     room_types = db.scalars(
         select(RoomType).where(RoomType.property_id == prop.id)
     ).all()
@@ -850,8 +850,10 @@ def admin_google_login(body: GoogleLoginBody):
     except ValueError as exc:
         raise HTTPException(401, f"Invalid Google token: {exc}")
 
-    email = (idinfo.get("email") or "").lower().strip()
     allowed = {e.strip().lower() for e in settings.allowed_admin_emails.split(",") if e.strip()}
+    if not allowed:
+        raise HTTPException(400, "ALLOWED_ADMIN_EMAILS is not configured.")
+    email = (idinfo.get("email") or "").lower().strip()
     if email not in allowed:
         raise HTTPException(403, f"Google account {email} is not authorised as admin.")
 
@@ -2320,12 +2322,12 @@ _VOICE_TOOLS = [
 @app.get("/api/properties/{slug}/voice/busy-dates")
 def voice_busy_dates(slug: str, from_date: str = None, to_date: str = None, db: Session = Depends(get_db)):
     """Return fully-booked dates for the voice agent date picker (all room types at 0 units)."""
-    prop = db.query(Property).filter(Property.slug == slug).first()
+    prop = db.scalar(select(Property).where(Property.slug == slug))
     if not prop:
         raise HTTPException(404)
     if not prop.room_types:
         return {"busy": []}
-    today = date.today()
+    today = svc.today_at(prop)
     ci = date.fromisoformat(from_date) if from_date else today
     co = date.fromisoformat(to_date) if to_date else today + timedelta(days=90)
     busy = []

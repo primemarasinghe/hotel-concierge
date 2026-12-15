@@ -296,7 +296,7 @@ class ConciergeAgent:
             ("cancel_reservation", self._cancel_reservation, CancelArgs, "Cancel a reservation."),
             ("list_transfer_options", self._list_transfer_options, TransferListArgs, "Airport/transfer routes, vehicles and prices."),
             ("book_transfer", self._book_transfer, TransferArgs, "Request an airport or other transfer."),
-            ("recommend_experiences", self._recommend_experiences, ExperienceArgs, "Share information about nearby attractions, tours and activities around the property. These are independent local experiences — the hotel does not book or sell them. Only provide details (name, description, duration, what to expect). Never mention prices or offer to book them."),
+            ("recommend_experiences", self._recommend_experiences, ExperienceArgs, "Share information about nearby attractions, tours and activities around the property. These are independent local experiences — the hotel does not book or sell them. Only provide details (name, description, duration, what to expect). You may filter by max_price internally, but never state prices to the guest and never offer to book them."),
             ("request_guest_details", self._request_guest_details, NoArgs, "Show the guest a form to enter their name, email and phone number. Call this instead of asking for those details in text."),
             ("request_human", self._request_human, HandoffArgs, "Flag the conversation for staff follow-up (complaints, special cases, anything you can't resolve)."),
             ("log_service_request", self._log_service_request, ServiceRequestArgs, "Log an in-stay service request (housekeeping, room service, maintenance, late checkout, wake-up call, etc.). Only call this once you know the guest's name. Pass booking_reference if available so staff know which room to attend."),
@@ -321,7 +321,7 @@ class ConciergeAgent:
     def system_prompt(self) -> str:
         p = self.prop
         today = svc.today_at(p)
-        booking_cutoff = today + timedelta(days=14)
+        booking_cutoff = today + timedelta(days=p.max_advance_days if p.max_advance_days is not None else 365)
         meals = ", ".join(f"{k} (+{v} {p.currency}/adult/night)" if v else f"{k} (included/room only)"
                           for k, v in (p.meal_plans or {"RO": 0}).items())
         _ge = (self.conv.guest_email or "").strip()

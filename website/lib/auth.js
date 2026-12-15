@@ -1,8 +1,8 @@
 import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 
-const STAFF_EMAIL = (process.env.STAFF_EMAIL || 'primeshmarasingha@gmail.com').trim().toLowerCase();
-const ADMIN_EMAILS = [STAFF_EMAIL];
+const ADMIN_EMAILS = (process.env.ALLOWED_ADMIN_EMAILS || process.env.STAFF_EMAIL || '')
+  .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
 
 export const authOptions = {
   providers: [
@@ -14,8 +14,8 @@ export const authOptions = {
       },
       async authorize(credentials) {
         const adminToken = process.env.ADMIN_TOKEN;
-        if (!adminToken || !credentials?.email || !credentials?.password) return null;
-        const emailMatch    = credentials.email.trim().toLowerCase() === STAFF_EMAIL;
+        if (!adminToken || !ADMIN_EMAILS.length || !credentials?.email || !credentials?.password) return null;
+        const emailMatch    = ADMIN_EMAILS.includes(credentials.email.trim().toLowerCase());
         const passwordMatch = credentials.password === adminToken;
         if (emailMatch && passwordMatch) {
           return { id: 'admin', email: credentials.email, name: 'Admin', isAdmin: true };

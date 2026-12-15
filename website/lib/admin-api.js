@@ -41,7 +41,6 @@ export const adminApiClient = {
   sendReviews:        (slug) => request(`/api/admin/${slug}/reviews/send`, { method: "POST" }),
   preArrivalPending:  (slug) => request(`/api/admin/${slug}/pre-arrival/pending`),
   sendPreArrival:     (slug) => request(`/api/admin/${slug}/pre-arrival/send`, { method: "POST" }),
-  notifications:      (slug) => request(`/api/admin/${slug}/notifications`),
   testEmail:          (slug) => request(`/api/admin/${slug}/notifications/test`, { method: "POST" }),
   resendConfirmation: (slug, ref) => request(`/api/admin/${slug}/bookings/${ref}/resend`, { method: "POST" }),
   serviceRequests:    (slug, status) =>
