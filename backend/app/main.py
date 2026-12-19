@@ -6,6 +6,7 @@ import json
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import bcrypt
 import jwt as pyjwt
@@ -117,8 +118,30 @@ async def _review_email_scheduler():
 
 
 _WEAK_SECRETS = {"change-me", "change-me-jwt-secret", "secret", "password", "admin", ""}
-_KB_UPLOAD_MAX    = 10 * 1024 * 1024   # 10 MB — KB file uploads
-_AUDIO_UPLOAD_MAX = 25 * 1024 * 1024   # 25 MB — Whisper API hard limit
+_KB_UPLOAD_MAX      = 10 * 1024 * 1024   # 10 MB — KB file uploads
+_AUDIO_UPLOAD_MAX   = 25 * 1024 * 1024   # 25 MB — Whisper API hard limit
+_RECEIPT_UPLOAD_MAX = 10 * 1024 * 1024   # 10 MB — payment receipt uploads
+_RECEIPT_UPLOAD_DIR = Path("/app/uploads/receipts")
+
+
+def _wa_send_proactive(to_phone: str, message: str) -> bool:
+    """Send an outbound WhatsApp message via ADA Gateway. No-op if WA_PROJECT_KEY / WA_SEND_URL not set."""
+    if not settings.wa_project_key or not settings.wa_send_url:
+        return False
+    try:
+        import httpx
+        resp = httpx.post(
+            settings.wa_send_url,
+            headers={
+                "X-Project-Key": settings.wa_project_key,
+                "X-Gateway-Secret": settings.wa_gateway_secret,
+            },
+            json={"to": to_phone, "message": message},
+            timeout=10,
+        )
+        return resp.status_code in (200, 201, 202)
+    except Exception:
+        return False
 
 def _check_secrets() -> None:
     errors = []
@@ -1108,7 +1131,10 @@ def admin_bookings(
         "pages": max(1, -(-total // page_size)),
         "items": [{**svc.booking_summary(b), "email": b.email, "phone": b.phone, "source": b.source,
                    "created_at": b.created_at.isoformat(), "review_email_sent": b.review_email_sent,
-                   "pre_arrival_email_sent": b.pre_arrival_email_sent} for b in rows],
+                   "pre_arrival_email_sent": b.pre_arrival_email_sent,
+                   "payment_receipt_name": b.payment_receipt_name,
+                   "payment_receipt_at": b.payment_receipt_at.isoformat() if b.payment_receipt_at else None,
+                   } for b in rows],
     }
 
 
@@ -1290,6 +1316,71 @@ def admin_delete_room(room_id: int, prop: Property = Depends(get_property), db: 
     db.delete(r)
     db.commit()
     return {"ok": True}
+
+
+@app.get("/api/admin/{slug}/rooms-availability", dependencies=[admin])
+def admin_rooms_availability(
+    check_in: str,
+    check_out: str,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Return availability status for each room type over a date range (admin booking form)."""
+    try:
+        ci = date.fromisoformat(check_in)
+        co = date.fromisoformat(check_out)
+    except ValueError:
+        raise HTTPException(400, "Invalid date format — use YYYY-MM-DD")
+    if ci >= co:
+        raise HTTPException(400, "check_out must be after check_in")
+    room_types = db.scalars(select(RoomType).where(RoomType.property_id == prop.id)).all()
+    # Also collect property-wide blocked dates in range
+    blocked_dates = set(
+        d.isoformat() for d in db.scalars(
+            select(BlockedDate.date).where(
+                BlockedDate.property_id == prop.id,
+                BlockedDate.date >= ci,
+                BlockedDate.date < co,
+            )
+        ).all()
+    )
+    result = []
+    for rt in room_types:
+        free = svc.units_available(db, rt, ci, co)
+        result.append({"code": rt.code, "name": rt.name, "available": free > 0, "units_free": free})
+    return {"rooms": result, "blocked_dates": sorted(blocked_dates)}
+
+
+@app.get("/api/admin/{slug}/month-occupancy", dependencies=[admin])
+def admin_month_occupancy(
+    year: int,
+    month: int,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Return per-day occupancy flags for a month (for the booking form calendar)."""
+    import calendar as cal_mod
+    first = date(year, month, 1)
+    last  = date(year, month, cal_mod.monthrange(year, month)[1])
+    room_types = db.scalars(select(RoomType).where(RoomType.property_id == prop.id)).all()
+    blocked = set(
+        d.isoformat() for d in db.scalars(
+            select(BlockedDate.date).where(
+                BlockedDate.property_id == prop.id,
+                BlockedDate.date >= first,
+                BlockedDate.date <= last,
+            )
+        ).all()
+    )
+    days = {}
+    cur = first
+    while cur <= last:
+        nxt = cur + timedelta(days=1)
+        total = sum(rt.units for rt in room_types)
+        free  = sum(svc.units_available(db, rt, cur, nxt) for rt in room_types)
+        days[cur.isoformat()] = "blocked" if cur.isoformat() in blocked else ("full" if free == 0 else ("partial" if free < total else "free"))
+        cur = nxt
+    return {"days": days}
 
 
 # ── Blocked dates (SLT internal / manual) ───────────────────────────────────
@@ -1971,6 +2062,213 @@ def admin_resend_confirmation(reference: str, prop: Property = Depends(get_prope
         return {"sent_to": b.email}
     except Exception as exc:
         raise HTTPException(500, f"Email error: {exc}")
+
+
+class AdminCreateBookingBody(BaseModel):
+    guest_name: str = Field(..., min_length=1, max_length=120)
+    email: str = Field(..., min_length=3)
+    phone: str = Field(..., min_length=6, max_length=40)
+    check_in: date
+    check_out: date
+    room_type_code: str = Field(..., min_length=1)
+    adults: int = Field(..., ge=1, le=20)
+    children: int = Field(0, ge=0, le=20)
+    meal_plan: str = Field("RO", max_length=8)
+    special_requests: str = Field("", max_length=1000)
+
+
+@app.post("/api/admin/{slug}/bookings", dependencies=[admin])
+def admin_create_booking(
+    body: AdminCreateBookingBody,
+    background_tasks: BackgroundTasks,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Create a booking manually (phone / call booking)."""
+    try:
+        b = svc.create_booking(
+            db, prop,
+            room_type_code=body.room_type_code,
+            check_in=body.check_in,
+            check_out=body.check_out,
+            adults=body.adults,
+            children=body.children,
+            units=1,
+            meal_plan=body.meal_plan,
+            guest_name=body.guest_name,
+            email=body.email,
+            phone=body.phone,
+            special_requests=body.special_requests,
+            source="phone",
+        )
+    except svc.BookingError as e:
+        raise HTTPException(400, str(e))
+
+    bd = _booking_email_data(b)
+    pd = _prop_email_data(prop)
+    background_tasks.add_task(em.booking_received, bd, pd)
+    background_tasks.add_task(em.staff_new_booking, bd, pd)
+
+    return {
+        **svc.booking_summary(b),
+        "email": b.email, "phone": b.phone, "source": b.source,
+        "created_at": b.created_at.isoformat(),
+        "payment_receipt_name": None, "payment_receipt_at": None,
+    }
+
+
+@app.post("/api/admin/{slug}/bookings/{reference}/receipt", dependencies=[admin])
+async def admin_upload_receipt(
+    reference: str,
+    file: UploadFile = File(...),
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Upload a payment receipt (image or PDF) for a call booking."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+
+    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"}
+    ct = (file.content_type or "").lower().split(";")[0].strip()
+    fname = file.filename or ""
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    if ct not in allowed_types and ext not in ("jpg", "jpeg", "png", "webp", "gif", "pdf"):
+        raise HTTPException(400, "Only images (JPEG, PNG, WebP) and PDF files are accepted")
+
+    if file.size is not None and file.size > _RECEIPT_UPLOAD_MAX:
+        raise HTTPException(413, "File too large — maximum 10 MB")
+    data = await file.read(_RECEIPT_UPLOAD_MAX + 1)
+    if len(data) > _RECEIPT_UPLOAD_MAX:
+        raise HTTPException(413, "File too large — maximum 10 MB")
+
+    dest_dir = _RECEIPT_UPLOAD_DIR / prop.slug
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    safe_ext = ext if ext in ("jpg", "jpeg", "png", "webp", "gif", "pdf") else "bin"
+    dest_name = f"{reference}.{safe_ext}"
+    (dest_dir / dest_name).write_bytes(data)
+
+    b.payment_receipt_path = str(dest_dir / dest_name)
+    b.payment_receipt_name = fname or dest_name
+    b.payment_receipt_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return {"ok": True, "filename": b.payment_receipt_name}
+
+
+@app.get("/api/admin/{slug}/bookings/{reference}/receipt", dependencies=[admin])
+def admin_get_receipt(
+    reference: str,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Download / view the uploaded payment receipt."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b or not b.payment_receipt_path:
+        raise HTTPException(404, "No receipt uploaded for this booking")
+    p = Path(b.payment_receipt_path)
+    if not p.exists():
+        raise HTTPException(404, "Receipt file not found on disk")
+    ext = p.suffix.lower()
+    mime = "application/pdf" if ext == ".pdf" else f"image/{ext.lstrip('.') or 'jpeg'}"
+    return Response(p.read_bytes(), media_type=mime,
+                    headers={"Content-Disposition": f'inline; filename="{b.payment_receipt_name}"'})
+
+
+@app.post("/api/admin/{slug}/bookings/{reference}/send-payment-whatsapp", dependencies=[admin])
+def admin_send_payment_whatsapp(
+    reference: str,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Send bank-transfer payment details to the guest via WhatsApp."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+    if not b.phone:
+        raise HTTPException(400, "No phone number on this booking")
+
+    contact = prop.contact or {}
+    bt = contact.get("bank_transfer", {})
+    lines = [
+        f"*{prop.name} — Booking Payment Request*",
+        "",
+        f"Dear {b.guest_name},",
+        "",
+        "Thank you for your reservation. Please find your booking details below:",
+        "",
+        f"📋 *Reference:* {b.reference}",
+        f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')}",
+        f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}",
+        f"🏠 *Room:* {b.room_type.name}",
+        f"👥 *Guests:* {b.adults} adult(s)" + (f", {b.children} child(ren)" if b.children else ""),
+        f"💰 *Total:* {b.currency} {b.total_amount:,.0f}",
+        "",
+    ]
+    if bt.get("account_number"):
+        lines += [
+            "Please transfer the full amount to:",
+            "",
+            f"🏦 *Bank:* {bt.get('bank', '')}",
+            f"🔖 *Branch:* {bt.get('branch', '')}",
+            f"👤 *Account Name:* {bt.get('account_name', '')}",
+            f"🔢 *Account No:* {bt.get('account_number', '')}",
+        ]
+        if bt.get("swift"):
+            lines.append(f"🌐 *SWIFT:* {bt.get('swift')}")
+        lines += [
+            "",
+            "After payment, please send us a photo or screenshot of your receipt via WhatsApp.",
+            "Your booking will be confirmed once payment is verified.",
+        ]
+    else:
+        lines += ["Please contact us to arrange payment."]
+
+    if contact.get("phone"):
+        lines += ["", f"📞 {contact['phone']}"]
+
+    sent = _wa_send_proactive(b.phone, "\n".join(lines))
+    return {"sent": sent, "reason": "ok" if sent else "not_configured", "to": b.phone}
+
+
+@app.post("/api/admin/{slug}/bookings/{reference}/mark-paid", dependencies=[admin])
+def admin_mark_paid(
+    reference: str,
+    background_tasks: BackgroundTasks,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Mark payment received, confirm booking, and notify guest."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+    if b.status == "cancelled":
+        raise HTTPException(400, "Cannot confirm a cancelled booking")
+
+    b.status = "confirmed"
+    b.payment_status = "paid"
+    db.commit()
+
+    bd = _booking_email_data(b)
+    pd = _prop_email_data(prop)
+    background_tasks.add_task(em.booking_confirmed, bd, pd)
+
+    _wa_send_proactive(b.phone, (
+        f"✅ *Booking Confirmed!*\n\n"
+        f"Dear {b.guest_name}, your booking at {prop.name} has been confirmed.\n\n"
+        f"📋 Reference: *{b.reference}*\n"
+        f"📅 Check-in: {b.check_in.strftime('%d %b %Y')} from {prop.check_in_time}\n"
+        f"📅 Check-out: {b.check_out.strftime('%d %b %Y')} by {prop.check_out_time}\n"
+        f"🏠 Room: {b.room_type.name}\n\n"
+        f"We look forward to welcoming you! 🌟"
+    ))
+
+    return {
+        **svc.booking_summary(b),
+        "email": b.email, "phone": b.phone, "source": b.source,
+        "payment_receipt_name": b.payment_receipt_name,
+        "payment_receipt_at": b.payment_receipt_at.isoformat() if b.payment_receipt_at else None,
+    }
 
 
 @app.post("/api/admin/{slug}/set-credentials", dependencies=[admin])

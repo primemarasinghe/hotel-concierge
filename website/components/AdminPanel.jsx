@@ -555,8 +555,293 @@ function downloadCSV(content, filename) {
   URL.revokeObjectURL(url);
 }
 
+// ── Create Booking modal ──────────────────────────────────────────────────────
+function CreateBookingModal({ a, slug, onSuccess, onClose }) {
+  const [form, setForm] = useState({
+    guest_name: "", email: "", phone: "",
+    check_in: "", check_out: "",
+    room_type_code: "", adults: 2, children: 0,
+    meal_plan: "RO", special_requests: "",
+  });
+  const [allRooms, setAllRooms]       = useState([]);
+  const [availRooms, setAvailRooms]   = useState(null);  // null = not fetched yet
+  const [dayStatus, setDayStatus]     = useState({});    // iso → "free"|"partial"|"full"|"blocked"
+  const [calYear, setCalYear]         = useState(() => new Date().getFullYear());
+  const [calMonth, setCalMonth]       = useState(() => new Date().getMonth());
+  const [loading, setLoading]         = useState(false);
+  const [availLoading, setAvailLoading] = useState(false);
+  const [error, setError]             = useState("");
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  // Load all rooms once
+  useEffect(() => {
+    a.rooms(slug).then(r => {
+      setAllRooms(r);
+      if (r.length && !form.room_type_code) set("room_type_code", r[0].code);
+    }).catch(() => {});
+  }, [a, slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load month occupancy whenever the visible month changes
+  useEffect(() => {
+    a.monthOccupancy(slug, calYear, calMonth + 1)
+      .then(d => setDayStatus(prev => ({ ...prev, ...d.days })))
+      .catch(() => {});
+  }, [a, slug, calYear, calMonth]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fetch room availability when both dates are selected
+  useEffect(() => {
+    if (!form.check_in || !form.check_out || form.check_out <= form.check_in) {
+      setAvailRooms(null);
+      return;
+    }
+    setAvailLoading(true);
+    a.roomsAvailability(slug, form.check_in, form.check_out)
+      .then(d => {
+        setAvailRooms(d.rooms);
+        // Auto-select first available room if current selection is unavailable
+        setForm(f => {
+          const still = d.rooms.find(r => r.code === f.room_type_code && r.available);
+          if (still) return f;
+          const first = d.rooms.find(r => r.available);
+          return { ...f, room_type_code: first ? first.code : f.room_type_code };
+        });
+      })
+      .catch(() => setAvailRooms(null))
+      .finally(() => setAvailLoading(false));
+  }, [a, slug, form.check_in, form.check_out]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The room list shown in the dropdown
+  const roomsToShow = availRooms
+    ? availRooms.filter(r => r.available)
+    : allRooms;
+
+  // blocked set for the range picker
+  const blockedSet = useMemo(() => {
+    const s = new Set();
+    Object.entries(dayStatus).forEach(([iso, st]) => { if (st === "blocked" || st === "full") s.add(iso); });
+    return s;
+  }, [dayStatus]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const r = await a.createBooking(slug, {
+        ...form,
+        adults: Number(form.adults),
+        children: Number(form.children),
+      });
+      onSuccess(r);
+    } catch (err) {
+      setError(err.message || "Failed to create booking");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const nights = form.check_in && form.check_out
+    ? Math.round((new Date(form.check_out) - new Date(form.check_in)) / 86400000) : 0;
+
+  return (
+    <div
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, backdropFilter: "blur(2px)" }}
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div style={{ background: "#FFFDF9", borderRadius: 16, width: "100%", maxWidth: 760, boxShadow: "0 24px 64px rgba(45,31,10,0.3)", maxHeight: "92vh", overflowY: "auto", border: "1px solid #E8DCC8" }}>
+
+        {/* Header */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 24px 16px", borderBottom: "1px solid #E8DCC8" }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, color: "#2D1F0A" }}>Manual Booking</h3>
+            <p style={{ margin: "3px 0 0", fontSize: "0.78rem", color: "#8A7A6A" }}>Phone call, walk-in, or direct reservation</p>
+          </div>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.5rem", color: "#8A7A6A", padding: "0 4px", lineHeight: 1 }} aria-label="Close">×</button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ padding: "20px 24px 24px" }}>
+          {error && (
+            <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#DC2626", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: "0.85rem" }}>{error}</div>
+          )}
+
+          {/* Guest details row */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 20 }}>
+            <div className="adm-field" style={{ gridColumn: "1 / -1" }}>
+              <label htmlFor="cb-name">Guest Name *</label>
+              <input id="cb-name" required placeholder="e.g. Priya Sharma" value={form.guest_name} onChange={e => set("guest_name", e.target.value)} />
+            </div>
+            <div className="adm-field">
+              <label htmlFor="cb-email">Email *</label>
+              <input id="cb-email" type="email" required placeholder="guest@email.com" value={form.email} onChange={e => set("email", e.target.value)} />
+            </div>
+            <div className="adm-field">
+              <label htmlFor="cb-phone">Phone *</label>
+              <input id="cb-phone" type="tel" required placeholder="+94 7X XXX XXXX" value={form.phone} onChange={e => set("phone", e.target.value)} />
+            </div>
+            <div className="adm-field">
+              <label htmlFor="cb-adults">Adults *</label>
+              <input id="cb-adults" type="number" required min={1} max={10} value={form.adults} onChange={e => set("adults", e.target.value)} />
+            </div>
+          </div>
+
+          {/* Two-column: calendar + room/details */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
+
+            {/* Left: date range picker */}
+            <div>
+              <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "#5A4535", marginBottom: 10 }}>
+                Select Dates *
+                {form.check_in && form.check_out && nights > 0 && (
+                  <span style={{ fontWeight: 400, color: "#8A7A6A", marginLeft: 8 }}>
+                    {fmtDate(form.check_in, { day: "numeric", month: "short" })} – {fmtDate(form.check_out, { day: "numeric", month: "short" })} · {nights} night{nights !== 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+              <div style={{ background: "#FAF7F2", border: "1px solid #E8DCC8", borderRadius: 10, padding: 14 }}>
+                <AdminRangePicker
+                  start={form.check_in}
+                  end={form.check_out}
+                  onStart={v => { set("check_in", v); set("check_out", ""); }}
+                  onEnd={v => set("check_out", v)}
+                  blockedSet={blockedSet}
+                  dayStatus={dayStatus}
+                  onMonthChange={(y, m) => { setCalYear(y); setCalMonth(m); }}
+                />
+              </div>
+              {/* Legend */}
+              <div style={{ display: "flex", gap: 12, marginTop: 8, fontSize: "0.7rem", color: "#8A7A6A" }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 2, background: "#FEF9C3", border: "1px solid #FDE68A", display: "inline-block" }}/> Partial
+                </span>
+                <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 2, background: "#FEE2E2", border: "1px solid #FECACA", display: "inline-block" }}/> Full / Blocked
+                </span>
+              </div>
+            </div>
+
+            {/* Right: room + guests + requests */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="adm-field">
+                <label htmlFor="cb-room">
+                  Room *
+                  {availLoading && <span style={{ marginLeft: 6, fontSize: "0.7rem", color: "#8A7A6A" }}>checking…</span>}
+                  {availRooms && !availLoading && (
+                    <span style={{ marginLeft: 6, fontSize: "0.7rem", color: "#059669" }}>
+                      {roomsToShow.length} available
+                    </span>
+                  )}
+                </label>
+                <select id="cb-room" required value={form.room_type_code} onChange={e => set("room_type_code", e.target.value)} disabled={availLoading}>
+                  {roomsToShow.length > 0
+                    ? roomsToShow.map(r => <option key={r.code} value={r.code}>{r.name}</option>)
+                    : allRooms.map(r => <option key={r.code} value={r.code}>{r.name}</option>)
+                  }
+                  {availRooms && roomsToShow.length === 0 && (
+                    <option value="" disabled>No rooms available for these dates</option>
+                  )}
+                </select>
+                {availRooms && roomsToShow.length === 0 && (
+                  <p style={{ margin: "4px 0 0", fontSize: "0.75rem", color: "#DC2626" }}>All rooms are booked for these dates.</p>
+                )}
+              </div>
+              <div className="adm-field">
+                <label htmlFor="cb-children">Children</label>
+                <input id="cb-children" type="number" min={0} max={10} value={form.children} onChange={e => set("children", e.target.value)} />
+              </div>
+              <div className="adm-field" style={{ flex: 1 }}>
+                <label htmlFor="cb-requests">Special Requests</label>
+                <textarea id="cb-requests" rows={4} placeholder="Any special requests or notes…" value={form.special_requests} onChange={e => set("special_requests", e.target.value)} style={{ resize: "vertical" }} />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20, borderTop: "1px solid #E8DCC8", paddingTop: 16 }}>
+            <button type="button" className="adm-btn" onClick={onClose}>Cancel</button>
+            <button type="submit" className="adm-btn adm-btn-primary"
+              disabled={loading || !form.check_in || !form.check_out || nights <= 0 || (availRooms && roomsToShow.length === 0)}>
+              {loading ? <><span className="adm-spinner" /> Creating…</> : "Create Booking"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ── Receipt upload modal ──────────────────────────────────────────────────────
+function ReceiptModal({ a, slug, booking, onSuccess, onClose }) {
+  const [file, setFile]       = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState("");
+
+  async function handleUpload(e) {
+    e.preventDefault();
+    if (!file) return;
+    setLoading(true);
+    setError("");
+    try {
+      await a.uploadReceipt(slug, booking.reference, file);
+      onSuccess();
+    } catch (err) {
+      setError(err.message || "Upload failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div style={{ background: "var(--adm-surface,#fff)", borderRadius: 12, width: "100%", maxWidth: 420, boxShadow: "0 20px 60px rgba(0,0,0,0.25)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 24px 16px", borderBottom: "1px solid var(--adm-border,#E2E8F0)" }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: "var(--adm-ink,#0F172A)" }}>Upload Payment Receipt</h3>
+            <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "var(--adm-muted,#64748B)" }}>{booking.reference} · {booking.guest_name}</p>
+          </div>
+          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.4rem", color: "var(--adm-muted,#64748B)", padding: "0 4px", lineHeight: 1 }} aria-label="Close">×</button>
+        </div>
+        <form onSubmit={handleUpload} style={{ padding: "20px 24px 24px" }}>
+          {error && (
+            <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#DC2626", borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: "0.85rem" }}>
+              {error}
+            </div>
+          )}
+          <label
+            style={{ display: "block", border: "2px dashed var(--adm-border,#E2E8F0)", borderRadius: 10, padding: "24px 16px", textAlign: "center", cursor: "pointer", background: file ? "var(--adm-hover,#F8FAFC)" : "transparent", transition: "background 0.15s" }}
+            onDragOver={e => e.preventDefault()}
+            onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}
+          >
+            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={{ display: "none" }} onChange={e => setFile(e.target.files[0] || null)} />
+            {file ? (
+              <>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginBottom: 6 }}><path d="M20 6L9 17l-5-5"/></svg>
+                <div style={{ fontWeight: 600, color: "var(--adm-ink,#0F172A)", fontSize: "0.9rem" }}>{file.name}</div>
+                <div style={{ fontSize: "0.78rem", color: "var(--adm-muted,#64748B)", marginTop: 4 }}>{(file.size / 1024).toFixed(0)} KB</div>
+              </>
+            ) : (
+              <>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--adm-muted,#64748B)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginBottom: 8 }}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <div style={{ fontSize: "0.9rem", color: "var(--adm-ink,#0F172A)", fontWeight: 500 }}>Click or drag to upload</div>
+                <div style={{ fontSize: "0.78rem", color: "var(--adm-muted,#64748B)", marginTop: 4 }}>JPEG, PNG, WebP or PDF · max 10 MB</div>
+              </>
+            )}
+          </label>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
+            <button type="button" className="adm-btn" onClick={onClose}>Cancel</button>
+            <button type="submit" className="adm-btn adm-btn-primary" disabled={!file || loading}>
+              {loading ? <><span className="adm-spinner" /> Uploading…</> : "Upload Receipt"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 // ── Bookings tab ──────────────────────────────────────────────────────────────
-function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsumed }) {
+function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsumed, refreshKey = 0 }) {
   const [rows, setRows] = useState(null);
   const [filter, setFilter] = useState("pending");
   const [searchInput, setSearchInput] = useState(initialSearch);
@@ -569,6 +854,9 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
   const [sendingReviews, setSendingReviews] = useState(false);
   const [pendingPreArrival, setPendingPreArrival] = useState(0);
   const [sendingPreArrival, setSendingPreArrival] = useState(false);
+  const [receiptModal, setReceiptModal] = useState(null); // booking row or null
+  const [sendingWA, setSendingWA]       = useState(null); // ref or null
+  const [markingPaid, setMarkingPaid]   = useState(null); // ref or null
 
   // When navigated here from Conversations with a booking reference, apply it
   useEffect(() => {
@@ -590,14 +878,16 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
     a.bookings(slug, { status: filter, search, dateFrom, dateTo, page, pageSize: 50 })
       .then(r => { setRows(r.items); setPageInfo({ total: r.total, pages: r.pages }); })
       .catch(() => { setRows([]); setPageInfo({ total: 0, pages: 1 }); });
-  }, [a, slug, filter, search, dateFrom, dateTo, page]);
+  }, [a, slug, filter, search, dateFrom, dateTo, page, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
 
   // Reset to page 1 when any filter changes
   useEffect(() => { setPage(1); }, [filter, search, dateFrom, dateTo]);
 
+  const [expandedRow, setExpandedRow] = useState(null);
   const hasDateFilter = dateFrom || dateTo;
   function clearDates() { setDateFrom(""); setDateTo(""); }
+  function toggleRow(ref) { setExpandedRow(r => r === ref ? null : ref); }
 
   useEffect(() => {
     a.reviewsPending(slug).then(r => setPendingReviews(r.pending)).catch(() => {});
@@ -644,6 +934,37 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
     }
   }
 
+  async function sendPaymentWA(ref) {
+    setSendingWA(ref);
+    try {
+      const r = await a.sendPaymentWhatsApp(slug, ref);
+      if (r.sent) {
+        toast.success(`Payment details sent to ${r.to} via WhatsApp`);
+      } else {
+        toast.error("WhatsApp not configured — WA_PROJECT_KEY / WA_SEND_URL not set");
+      }
+    } catch (e) {
+      toast.error(e.message || "Failed to send WhatsApp");
+    } finally {
+      setSendingWA(null);
+    }
+  }
+
+  async function markAsPaid(ref) {
+    if (!window.confirm(`Mark booking ${ref} as paid and confirm it?`)) return;
+    setMarkingPaid(ref);
+    try {
+      await a.markPaid(slug, ref);
+      toast.success(`Booking ${ref} confirmed — guest notified`);
+      load();
+      onRefresh?.();
+    } catch (e) {
+      toast.error(e.message || "Failed to confirm booking");
+    } finally {
+      setMarkingPaid(null);
+    }
+  }
+
   // Only show bookings that need manual review (paid bookings auto-confirm via backend)
   const pending = useMemo(() => (rows || []).filter(b => b.status === "pending" && b.payment_status !== "paid"), [rows]);
   const filtered = rows || [];
@@ -651,86 +972,93 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
 
   return (
     <>
-      <div className="adm-toolbar">
-        <div className="seg" role="tablist" aria-label="Filter bookings">
-          {[["pending", "Pending"], ["confirmed", "Confirmed"], ["cancelled", "Cancelled"], ["", "All"]].map(([v, l]) => (
-            <button key={l} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}>{l}</button>
-          ))}
-        </div>
-        <label className="adm-search">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input
-            type="search"
-            placeholder="Name, email or reference…"
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-          />
-        </label>
-        <label className="adm-date-filter">
-          <span>From</span>
-          <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} max={dateTo || undefined} />
-        </label>
-        <label className="adm-date-filter">
-          <span>To</span>
-          <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} min={dateFrom || undefined} />
-        </label>
-        {hasDateFilter && (
-          <button className="adm-btn adm-btn-ghost-sm" onClick={clearDates} title="Clear date filter">
-            Clear dates
-          </button>
-        )}
-        {pendingPreArrival > 0 && (
-          <button className="adm-btn adm-btn-ghost-sm" onClick={sendPreArrivalEmails} disabled={sendingPreArrival}
-            title={`Send pre-arrival emails to ${pendingPreArrival} guest${pendingPreArrival !== 1 ? "s" : ""} arriving in 48 hours`}>
-            {sendingPreArrival ? <><span className="adm-spinner"/><span>Sending…</span></> : (
-              <>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
-                </svg>
-                <span>Pre-arrival emails ({pendingPreArrival})</span>
-              </>
-            )}
-          </button>
-        )}
-        {pendingReviews > 0 && (
-          <button
-            className="adm-btn adm-btn-ghost-sm"
-            onClick={sendReviewEmails}
-            disabled={sendingReviews}
-            title={`Send review request emails to ${pendingReviews} guest${pendingReviews !== 1 ? "s" : ""} who checked out recently`}
-          >
-            {sendingReviews ? (
-              <><span className="adm-spinner" /><span>Sending…</span></>
-            ) : (
-              <>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
-                </svg>
-                <span>Send review emails ({pendingReviews})</span>
-              </>
-            )}
-          </button>
-        )}
-        <button
-          className="adm-btn adm-btn-ghost-sm"
-          style={{ marginLeft: (pendingReviews > 0 || pendingPreArrival > 0) ? 0 : "auto" }}
-          disabled={!filtered.length}
-          onClick={() => {
-            const tag = filter || "all";
-            const date = new Date().toISOString().slice(0, 10);
-            downloadCSV(toCSV(filtered), `${slug}-bookings-${tag}-${date}.csv`);
+      {receiptModal && (
+        <ReceiptModal
+          a={a} slug={slug} booking={receiptModal}
+          onSuccess={() => {
+            toast.success("Receipt uploaded");
+            setReceiptModal(null);
+            load();
           }}
-          title={filtered.length ? `Export ${filtered.length} row${filtered.length !== 1 ? "s" : ""} as CSV` : "No rows to export"}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Export CSV
-        </button>
+          onClose={() => setReceiptModal(null)}
+        />
+      )}
+      <div className="adm-toolbar">
+        {/* Row 1 — status tabs on the left, action buttons on the right */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", flexWrap: "wrap" }}>
+          <div className="seg" role="tablist" aria-label="Filter bookings">
+            {[["pending", "Pending"], ["confirmed", "Confirmed"], ["cancelled", "Cancelled"], ["", "All"]].map(([v, l]) => (
+              <button key={l} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}>{l}</button>
+            ))}
+          </div>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {pendingPreArrival > 0 && (
+              <button className="adm-btn adm-btn-ghost-sm" onClick={sendPreArrivalEmails} disabled={sendingPreArrival}
+                title={`Send pre-arrival emails to ${pendingPreArrival} guest${pendingPreArrival !== 1 ? "s" : ""} arriving in 48 hours`}>
+                {sendingPreArrival ? <><span className="adm-spinner"/><span>Sending…</span></> : (
+                  <>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                    <span>Pre-arrival emails ({pendingPreArrival})</span>
+                  </>
+                )}
+              </button>
+            )}
+            {pendingReviews > 0 && (
+              <button className="adm-btn adm-btn-ghost-sm" onClick={sendReviewEmails} disabled={sendingReviews}
+                title={`Send review request emails to ${pendingReviews} guest${pendingReviews !== 1 ? "s" : ""} who checked out recently`}>
+                {sendingReviews ? (
+                  <><span className="adm-spinner"/><span>Sending…</span></>
+                ) : (
+                  <>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                    <span>Send review emails ({pendingReviews})</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button className="adm-btn adm-btn-ghost-sm" disabled={!filtered.length}
+              onClick={() => {
+                const tag = filter || "all";
+                const date = new Date().toISOString().slice(0, 10);
+                downloadCSV(toCSV(filtered), `${slug}-bookings-${tag}-${date}.csv`);
+              }}
+              title={filtered.length ? `Export ${filtered.length} row${filtered.length !== 1 ? "s" : ""} as CSV` : "No rows to export"}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2 — search + date filters */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", flexWrap: "wrap" }}>
+          <label className="adm-search" style={{ flex: "1 1 200px" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+            </svg>
+            <input
+              type="search"
+              placeholder="Search by name, email or reference…"
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+            />
+          </label>
+          <label className="adm-date-filter">
+            <span>From</span>
+            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} max={dateTo || undefined} />
+          </label>
+          <label className="adm-date-filter">
+            <span>To</span>
+            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} min={dateFrom || undefined} />
+          </label>
+          {hasDateFilter && (
+            <button className="adm-btn adm-btn-ghost-sm" onClick={clearDates} title="Clear date filter">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              Clear dates
+            </button>
+          )}
+        </div>
       </div>
 
       {!rows ? (
@@ -749,65 +1077,212 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
               </tr>
             </thead>
             <tbody>
-              {filtered.map(b => (
-                <tr key={b.reference} className={b.status === "pending" ? "row-pending" : ""}>
-                  <td className="ref">{b.reference}</td>
-                  <td>
-                    <div className="bk-guest-cell">
-                      <div className="bk-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
-                      <div>
-                        {b.guest_name}
-                        <small><a href={`mailto:${b.email}`}>{b.email}</a></small>
-                        {b.phone && <small>{b.phone}</small>}
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    {b.units > 1 ? `${b.units} × ` : ""}{b.room}
-                    <small>{b.meal_plan}</small>
-                  </td>
-                  <td>
-                    {fmtDate(b.check_in, { day: "numeric", month: "short" })} – {fmtDate(b.check_out, { day: "numeric", month: "short" })}
-                    <small>{b.nights} night{b.nights !== 1 ? "s" : ""}</small>
-                  </td>
-                  <td>{b.adults}{b.children ? ` + ${b.children}` : ""}</td>
-                  <td className="num">{money(b.total, b.currency)}</td>
-                  <td>
-                    <Status value={b.status}/>
-                    {b.special_requests && <small title={b.special_requests} style={{ cursor: "help" }}>Has requests</small>}
-                    {b.pre_arrival_email_sent && (
-                      <small title="Pre-arrival email sent" style={{ color: "#3b82f6", display: "flex", alignItems: "center", gap: 3 }}>
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                        Pre-arrival sent
-                      </small>
+              {filtered.map(b => {
+                const isExpanded = expandedRow === b.reference;
+                const isPhone = b.source === "phone";
+                return (
+                  <>
+                    <tr
+                      key={b.reference}
+                      className={b.status === "pending" ? "row-pending" : ""}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => toggleRow(b.reference)}
+                    >
+                      <td className="ref">{b.reference}</td>
+                      <td>
+                        <div className="bk-guest-cell">
+                          <div className="bk-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
+                          <div>
+                            {b.guest_name}
+                            <small><a href={`mailto:${b.email}`} onClick={e => e.stopPropagation()}>{b.email}</a></small>
+                            {b.phone && <small>{b.phone}</small>}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {b.units > 1 ? `${b.units} × ` : ""}{b.room}
+                        <small>{b.meal_plan}</small>
+                      </td>
+                      <td>
+                        {fmtDate(b.check_in, { day: "numeric", month: "short" })} – {fmtDate(b.check_out, { day: "numeric", month: "short" })}
+                        <small>{b.nights} night{b.nights !== 1 ? "s" : ""}</small>
+                      </td>
+                      <td>{b.adults}{b.children ? ` + ${b.children}` : ""}</td>
+                      <td className="num">{money(b.total, b.currency)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <Status value={b.status}/>
+                        {(isPhone || b.payment_receipt_name) && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 5, fontSize: "0.72rem", color: "#94A3B8" }}>
+                            {isPhone && (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-1.84a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.99 15l-.07.92z"/></svg>
+                                Phone
+                              </span>
+                            )}
+                            {isPhone && b.payment_receipt_name && <span aria-hidden="true">·</span>}
+                            {b.payment_receipt_name && (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, color: "#059669" }}>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                                Receipt
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="actions" onClick={e => e.stopPropagation()}>
+                        <button
+                          className="adm-btn adm-btn-ghost-sm"
+                          onClick={() => toggleRow(b.reference)}
+                          aria-expanded={isExpanded}
+                          style={{ gap: 4, padding: "4px 10px" }}
+                        >
+                          Actions
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transition: "transform 0.2s", transform: isExpanded ? "rotate(180deg)" : "none" }}><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr key={`${b.reference}-panel`} style={{ background: "var(--adm-hover,#F8FAFC)" }}>
+                        <td colSpan={8} style={{ padding: "0 0 0 0", borderTop: "none" }}>
+                          <div style={{ padding: "16px 20px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
+
+                            {/* Phone booking payment flow */}
+                            {isPhone && b.status === "pending" && (() => {
+                              const hasReceipt = !!b.payment_receipt_name;
+                              const rcptTime = b.payment_receipt_at && !isNaN(new Date(b.payment_receipt_at))
+                                ? cvTimeAgo(b.payment_receipt_at) : "recently";
+                              return (
+                                <div style={{ border: "1px solid var(--adm-border,#E2E8F0)", borderRadius: 10, overflow: "hidden" }}>
+                                  <div style={{ background: "var(--adm-hover,#F8FAFC)", borderBottom: "1px solid var(--adm-border,#E2E8F0)", padding: "10px 16px", display: "flex", alignItems: "center", gap: 7 }}>
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--adm-muted,#64748B)" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-1.84a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.99 15l-.07.92z"/></svg>
+                                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Phone Booking — Payment Flow</span>
+                                  </div>
+                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", background: "#fff" }}>
+
+                                    {/* Step 1 */}
+                                    <div style={{ padding: "14px 16px", borderRight: "1px solid var(--adm-border,#E2E8F0)" }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 6 }}>
+                                        <span style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--accent,#8B6914)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.68rem", fontWeight: 700, flexShrink: 0 }}>1</span>
+                                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Send Payment WhatsApp</span>
+                                      </div>
+                                      <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
+                                        Send bank transfer details to guest's WhatsApp: <strong>{b.phone}</strong>
+                                      </p>
+                                      <button
+                                        className="adm-btn adm-btn-ghost-sm"
+                                        style={{ gap: 5, width: "100%", justifyContent: "center" }}
+                                        onClick={() => sendPaymentWA(b.reference)}
+                                        disabled={sendingWA === b.reference}
+                                      >
+                                        {sendingWA === b.reference ? (
+                                          <><span className="adm-spinner" style={{ width: 11, height: 11 }} /> Sending…</>
+                                        ) : (
+                                          <>
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M11.994 1.001C5.971 1.001 1.001 5.971 1.001 11.994c0 1.95.504 3.785 1.388 5.38L1 23l5.772-1.37c1.555.843 3.33 1.325 5.222 1.325 6.023 0 10.993-4.97 10.993-10.993S18.017 1 11.994 1zm0 20.065a9.082 9.082 0 0 1-4.63-1.265l-.332-.197-3.428.812.826-3.344-.216-.343a9.059 9.059 0 0 1-1.388-4.84c0-5.015 4.08-9.095 9.092-9.095 5.015 0 9.096 4.08 9.096 9.095 0 5.011-4.08 9.077-9.02 9.077z"/></svg>
+                                            Send Payment WhatsApp
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+
+                                    {/* Step 2 */}
+                                    <div style={{ padding: "14px 16px", borderRight: "1px solid var(--adm-border,#E2E8F0)", background: hasReceipt ? "var(--adm-hover,#F8FAFC)" : "#fff" }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 6 }}>
+                                        <span style={{ width: 20, height: 20, borderRadius: "50%", background: hasReceipt ? "var(--accent,#8B6914)" : "var(--adm-border,#CBD5E1)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.68rem", fontWeight: 700, flexShrink: 0 }}>2</span>
+                                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Upload Receipt</span>
+                                      </div>
+                                      <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
+                                        {hasReceipt
+                                          ? <><strong style={{ color: "var(--adm-ink,#0F172A)" }}>{b.payment_receipt_name}</strong> — uploaded {rcptTime}</>
+                                          : "Guest sends bank transfer receipt photo or PDF via WhatsApp"}
+                                      </p>
+                                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                        <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, flex: 1, justifyContent: "center" }} onClick={() => setReceiptModal(b)}>
+                                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                          {hasReceipt ? "Replace" : "Upload Receipt"}
+                                        </button>
+                                        {hasReceipt && (
+                                          <a href={a.receiptUrl(slug, b.reference)} target="_blank" rel="noopener noreferrer"
+                                            className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, textDecoration: "none", justifyContent: "center" }}>
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            View
+                                          </a>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Step 3 */}
+                                    <div style={{ padding: "14px 16px", opacity: hasReceipt ? 1 : 0.45 }}>
+                                      <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 6 }}>
+                                        <span style={{ width: 20, height: 20, borderRadius: "50%", background: hasReceipt ? "var(--accent,#8B6914)" : "var(--adm-border,#CBD5E1)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.68rem", fontWeight: 700, flexShrink: 0 }}>3</span>
+                                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Confirm Payment</span>
+                                      </div>
+                                      <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
+                                        {hasReceipt ? "Receipt verified — confirm to notify the guest" : "Upload the receipt first to enable this step"}
+                                      </p>
+                                      <button
+                                        className="adm-btn adm-btn-primary"
+                                        style={{ gap: 5, width: "100%", justifyContent: "center", fontSize: "0.8rem" }}
+                                        onClick={() => markAsPaid(b.reference)}
+                                        disabled={!hasReceipt || markingPaid === b.reference}
+                                      >
+                                        {markingPaid === b.reference ? (
+                                          <><span className="adm-spinner" style={{ width: 11, height: 11 }} /> Confirming…</>
+                                        ) : (
+                                          <>
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                                            Mark as Paid & Confirm
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+
+                                  </div>
+                                </div>
+                              );
+                            })()}
+
+                            {/* Standard actions */}
+                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                              {(() => {
+                                const req = (b.special_requests || "").trim();
+                                const showReq = req && req.toLowerCase() !== "none" && req.toLowerCase() !== "nil";
+                                return showReq ? (
+                                  <div style={{ fontSize: "0.8rem", color: "var(--adm-muted,#64748B)", background: "var(--adm-hover,#F1F5F9)", borderRadius: 6, padding: "5px 10px", maxWidth: 340, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={req}>
+                                    Special request: {req}
+                                  </div>
+                                ) : null;
+                              })()}
+                              <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {b.status !== "cancelled" && (
+                                  <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5 }} onClick={() => resend(b.reference)}>
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                    Resend Email
+                                  </button>
+                                )}
+                                {b.status === "pending" && !isPhone && (
+                                  <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, color: "var(--accent,#8B6914)", borderColor: "var(--accent,#8B6914)" }} onClick={() => { setStatus(b.reference, "confirmed"); setExpandedRow(null); }}>
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                                    Confirm Booking
+                                  </button>
+                                )}
+                                {b.status !== "cancelled" && (
+                                  <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, color: "#DC2626", borderColor: "#DC2626" }} onClick={() => { setStatus(b.reference, "cancelled"); setExpandedRow(null); }}>
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                    Cancel Booking
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                    {b.review_email_sent && (
-                      <small title="Review request email sent" style={{ color: "var(--accent)", display: "flex", alignItems: "center", gap: 3 }}>
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                        Review sent
-                      </small>
-                    )}
-                  </td>
-                  <td className="actions">
-                    {b.status !== "cancelled" && (
-                      <button className="adm-icon-btn" onClick={() => resend(b.reference)}
-                        title="Resend confirmation email" aria-label="Resend confirmation email">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                      </button>
-                    )}
-                    {b.status === "pending" && (
-                      <button className="adm-icon-btn adm-icon-btn-confirm" onClick={() => setStatus(b.reference, "confirmed")} title="Confirm booking" aria-label="Confirm booking">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-                      </button>
-                    )}
-                    {b.status !== "cancelled" && (
-                      <button className="adm-icon-btn adm-icon-btn-cancel" onClick={() => setStatus(b.reference, "cancelled")} title="Cancel booking" aria-label="Cancel booking">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                  </>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2747,21 +3222,53 @@ function Embed({ a, slug }) {
 // ── Bookings + Calendar combined view ────────────────────────────────────────
 function BookingsCalendar({ a, slug, toast, onRefresh, initialSearch, onJumpConsumed }) {
   const [subTab, setSubTab] = useState("calendar");
+  const [createModal, setCreateModal] = useState(false);
+  const [bkRefreshKey, setBkRefreshKey] = useState(0);
+
   useEffect(() => { if (initialSearch) setSubTab("bookings"); }, [initialSearch]);
+
   return (
     <>
-      <div className="adm-subtabs">
-        <button className={`adm-subtab${subTab === "calendar" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("calendar")}>Calendar</button>
-        <button className={`adm-subtab${subTab === "bookings" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("bookings")}>Bookings</button>
+      {createModal && (
+        <CreateBookingModal
+          a={a} slug={slug}
+          onSuccess={b => {
+            toast.success(`Booking ${b.reference} created for ${b.guest_name}`);
+            setCreateModal(false);
+            setSubTab("bookings");
+            setBkRefreshKey(k => k + 1);
+            onRefresh?.();
+          }}
+          onClose={() => setCreateModal(false)}
+        />
+      )}
+
+      {/* Sub-tab header row */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
+        <div className="adm-subtabs" style={{ marginBottom: 0 }}>
+          <button className={`adm-subtab${subTab === "calendar" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("calendar")}>Calendar</button>
+          <button className={`adm-subtab${subTab === "bookings" ? " adm-subtab-active" : ""}`} onClick={() => setSubTab("bookings")}>Bookings</button>
+        </div>
+        <button
+          className="adm-btn adm-btn-ghost-sm"
+          onClick={() => setCreateModal(true)}
+          title="Create a manual booking (phone call, walk-in, etc.)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-1.84a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.99 15l-.07.92z"/>
+          </svg>
+          Manual Booking
+        </button>
       </div>
+
       {subTab === "calendar" && <CalendarView a={a} slug={slug} />}
-      {subTab === "bookings" && <Bookings a={a} slug={slug} toast={toast} onRefresh={onRefresh} initialSearch={initialSearch} onJumpConsumed={onJumpConsumed} />}
+      {subTab === "bookings" && <Bookings a={a} slug={slug} toast={toast} onRefresh={onRefresh} initialSearch={initialSearch} onJumpConsumed={onJumpConsumed} refreshKey={bkRefreshKey} />}
     </>
   );
 }
 
 // ── Admin range calendar picker ───────────────────────────────────────────────
-function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }) {
+function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set(), dayStatus = {}, onMonthChange }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const todayIso = today.toISOString().slice(0,10);
 
@@ -2775,22 +3282,29 @@ function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }
     return `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
   }
   function prevMonth() {
-    if (viewMonth === 0) { setViewYear(y => y-1); setViewMonth(11); }
-    else setViewMonth(m => m-1);
+    const y = viewMonth === 0 ? viewYear - 1 : viewYear;
+    const m = viewMonth === 0 ? 11 : viewMonth - 1;
+    setViewYear(y); setViewMonth(m);
+    onMonthChange?.(y, m);
   }
   function nextMonth() {
-    if (viewMonth === 11) { setViewYear(y => y+1); setViewMonth(0); }
-    else setViewMonth(m => m+1);
+    const y = viewMonth === 11 ? viewYear + 1 : viewYear;
+    const m = viewMonth === 11 ? 0 : viewMonth + 1;
+    setViewYear(y); setViewMonth(m);
+    onMonthChange?.(y, m);
   }
 
   function handleClick(iso) {
-    if (!start || (start && end)) {
-      // Reset: set new start
+    if (start && !end && iso === start) {
+      // Click the already-selected start → clear everything
+      onStart(""); onEnd("");
+    } else if (start && end && (iso === start || iso === end)) {
+      // Click either endpoint when range is complete → reset to just this date
+      onStart(iso); onEnd("");
+    } else if (!start || (start && end)) {
       onStart(iso); onEnd("");
     } else {
-      // start selected, pick end
       if (iso < start) { onStart(iso); onEnd(""); }
-      else if (iso === start) { onStart(iso); onEnd(""); }
       else { onEnd(iso); }
     }
   }
@@ -2805,29 +3319,27 @@ function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }
   for (let i = 0; i < firstDow; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
+  const ACCENT = "#8B6914";
+
   return (
     <div style={{ userSelect: "none" }}>
       {/* Nav */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <button
-          onClick={prevMonth}
-          style={{ width: 30, height: 30, borderRadius: 8, border: "1px solid #E2E8F0", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748B" }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <button type="button" onClick={prevMonth}
+          style={{ width: 28, height: 28, borderRadius: 7, border: "1px solid #E8DCC8", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A7A6A" }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "#1E293B" }}>{monthName}</span>
-        <button
-          onClick={nextMonth}
-          style={{ width: 30, height: 30, borderRadius: 8, border: "1px solid #E2E8F0", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#64748B" }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        <span style={{ fontSize: "0.88rem", fontWeight: 700, color: "#2D1F0A" }}>{monthName}</span>
+        <button type="button" onClick={nextMonth}
+          style={{ width: 28, height: 28, borderRadius: 7, border: "1px solid #E8DCC8", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A7A6A" }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
 
       {/* Weekday headers */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, marginBottom: 4 }}>
         {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
-          <div key={d} style={{ textAlign: "center", fontSize: "0.68rem", fontWeight: 700, color: "#94A3B8", padding: "2px 0", letterSpacing: "0.04em" }}>{d}</div>
+          <div key={d} style={{ textAlign: "center", fontSize: "0.65rem", fontWeight: 700, color: "#B5A898", padding: "2px 0", letterSpacing: "0.04em" }}>{d}</div>
         ))}
       </div>
 
@@ -2842,13 +3354,17 @@ function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }
           const inRange    = start && effEnd && iso > start && iso < effEnd;
           const isBlocked  = blockedSet.has(iso);
           const isHovered  = iso === hovered;
+          const st         = dayStatus[iso]; // "free"|"partial"|"full"|"blocked"|undefined
 
-          let bg = "#fff", color = "#1E293B", border = "1px solid transparent", fw = 400, radius = 8;
-          if (isStart || isEnd) { bg = "#6366F1"; color = "#fff"; fw = 700; border = "1px solid #6366F1"; }
-          else if (inRange)     { bg = "#EEF2FF"; color = "#4338CA"; border = "1px solid #C7D2FE"; radius = 2; }
-          else if (isBlocked)   { bg = "#FEF2F2"; color = "#EF4444"; border = "1px solid #FECACA"; }
-          else if (isToday)     { border = "1.5px solid #6366F1"; color = "#6366F1"; fw = 600; }
-          else if (isHovered)   { bg = "#F1F5F9"; }
+          let bg = "#fff", color = "#2D1F0A", border = "1px solid transparent", fw = 400, radius = 7;
+          if (isStart || isEnd) { bg = ACCENT; color = "#fff"; fw = 700; border = `1px solid ${ACCENT}`; }
+          else if (inRange)     { bg = "#F5EDD9"; color = "#6B4F0F"; border = "1px solid #E8DCC8"; radius = 2; }
+          else if (isBlocked || st === "blocked" || st === "full") { bg = "#FEF2F2"; color = "#DC2626"; border = "1px solid #FECACA"; }
+          else if (st === "partial") { bg = "#FFFBEB"; border = "1px solid #FDE68A"; }
+          else if (isToday)     { border = `1.5px solid ${ACCENT}`; color = ACCENT; fw = 600; }
+          else if (isHovered)   { bg = "#FAF7F2"; border = "1px solid #E8DCC8"; }
+
+          const dotColor = st === "partial" ? "#F59E0B" : st === "full" || st === "blocked" ? "#EF4444" : null;
 
           return (
             <div
@@ -2858,33 +3374,32 @@ function AdminRangePicker({ start, end, onStart, onEnd, blockedSet = new Set() }
               onMouseLeave={() => setHovered(null)}
               style={{
                 textAlign: "center", padding: "7px 2px", borderRadius: radius,
-                fontSize: "0.82rem", fontWeight: fw, cursor: "pointer",
+                fontSize: "0.8rem", fontWeight: fw, cursor: "pointer",
                 background: bg, color, border, lineHeight: 1,
                 position: "relative", transition: "all 0.1s",
               }}
             >
               {d}
-              {isBlocked && !isStart && !isEnd && (
-                <span style={{ position: "absolute", bottom: 2, left: "50%", transform: "translateX(-50%)", width: 4, height: 4, borderRadius: "50%", background: "#EF4444" }} />
+              {dotColor && !isStart && !isEnd && (
+                <span style={{ position: "absolute", bottom: 2, left: "50%", transform: "translateX(-50%)", width: 4, height: 4, borderRadius: "50%", background: dotColor }} />
               )}
             </div>
           );
         })}
       </div>
 
-      {/* Legend */}
-      <div style={{ display: "flex", gap: 14, marginTop: 12, flexWrap: "wrap" }}>
-        {[
-          { color: "#6366F1", label: "Selected" },
-          { color: "#C7D2FE", label: "Range", bg: "#EEF2FF" },
-          { color: "#EF4444", label: "Already blocked", bg: "#FEF2F2" },
-        ].map(({ color, label, bg }) => (
-          <div key={label} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "0.72rem", color: "#64748B" }}>
-            <span style={{ width: 12, height: 12, borderRadius: 3, background: bg || color, border: `1.5px solid ${color}`, flexShrink: 0 }} />
-            {label}
-          </div>
-        ))}
-      </div>
+      {/* Clear link */}
+      {(start || end) && (
+        <div style={{ marginTop: 10, textAlign: "right" }}>
+          <button
+            type="button"
+            onClick={() => { onStart(""); onEnd(""); }}
+            style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.75rem", color: "#8A7A6A", textDecoration: "underline", padding: 0 }}
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -43,6 +43,28 @@ export const adminApiClient = {
   sendPreArrival:     (slug) => request(`/api/admin/${slug}/pre-arrival/send`, { method: "POST" }),
   testEmail:          (slug) => request(`/api/admin/${slug}/notifications/test`, { method: "POST" }),
   resendConfirmation: (slug, ref) => request(`/api/admin/${slug}/bookings/${ref}/resend`, { method: "POST" }),
+  createBooking:        (slug, data) => request(`/api/admin/${slug}/bookings`, { method: "POST", body: data }),
+  roomsAvailability:    (slug, ci, co) => request(`/api/admin/${slug}/rooms-availability?check_in=${ci}&check_out=${co}`),
+  monthOccupancy:       (slug, year, month) => request(`/api/admin/${slug}/month-occupancy?year=${year}&month=${month}`),
+  uploadReceipt: async (slug, ref, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(
+      `/api/admin/receipt?slug=${encodeURIComponent(slug)}&ref=${encodeURIComponent(ref)}`,
+      { method: "POST", body: form },
+    );
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch {}
+      const err = new Error(typeof detail === "string" ? detail : "Upload failed");
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  },
+  receiptUrl:         (slug, ref) => `/api/admin/receipt?slug=${encodeURIComponent(slug)}&ref=${encodeURIComponent(ref)}`,
+  sendPaymentWhatsApp:(slug, ref) => request(`/api/admin/${slug}/bookings/${ref}/send-payment-whatsapp`, { method: "POST" }),
+  markPaid:           (slug, ref) => request(`/api/admin/${slug}/bookings/${ref}/mark-paid`, { method: "POST" }),
   serviceRequests:    (slug, status) =>
     request(`/api/admin/${slug}/service-requests${status ? `?status=${status}` : ""}`),
   setServiceRequest:  (slug, ref, update) => request(`/api/admin/${slug}/service-requests/${ref}`, { method: "PATCH", body: update }),

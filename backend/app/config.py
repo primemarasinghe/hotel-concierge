@@ -56,9 +56,13 @@ class Settings(BaseSettings):
     # WA_GATEWAY_SECRET  — the gateway sends this in X-Gateway-Secret; we reject mismatches
     # WA_PROJECT_CODE    — identifies our project (sent back in X-Gateway-Project)
     # WA_SLUG            — which property this WhatsApp number serves
+    # WA_PROJECT_KEY     — project key for outbound messages via ADA Gateway Send API
+    # WA_SEND_URL        — full URL to the ADA Gateway send endpoint (provided by supervisor)
     wa_gateway_secret: str = ""
     wa_project_code: str = ""
     wa_slug: str = "leisureville-sigiriya"
+    wa_project_key: str = ""
+    wa_send_url: str = ""
 
 
 settings = Settings()

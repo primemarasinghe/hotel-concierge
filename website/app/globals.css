@@ -2260,8 +2260,8 @@ details[open].avail-unavail summary::before { content: "− "; }
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #DBEAFE, #BFDBFE);
-  color: #1E3A8A;
+  background: linear-gradient(135deg, #F5EDD9, #E8DCC8);
+  color: #6B4F0F;
   font: 700 0.75rem/32px 'Plus Jakarta Sans', var(--ui);
   text-align: center;
   flex-shrink: 0;
@@ -2271,9 +2271,8 @@ details[open].avail-unavail summary::before { content: "− "; }
 /* ── Bookings toolbar ── */
 .adm-toolbar {
   display: flex;
+  flex-direction: column;
   gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
   margin-bottom: 20px;
   padding: 14px 16px;
   background: #FFFFFF;

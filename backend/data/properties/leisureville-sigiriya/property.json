@@ -19,7 +19,14 @@
       "email": "leisureville@sltmobitel.lk",
       "accent": "#8B6914",
       "address": "Inamaluwa - Sigiriya Rd, Kimbissa, Sri Lanka",
-      "review_url": ""
+      "review_url": "",
+      "bank_transfer": {
+        "bank": "",
+        "branch": "",
+        "account_name": "Leisureville Sigiriya",
+        "account_number": "",
+        "swift": ""
+      }
     },
     "assistant_name": "AI Chatbot",
     "tone": "warm, friendly Sri Lankan hospitality; helpful and informative",

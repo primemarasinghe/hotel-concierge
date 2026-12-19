@@ -93,6 +93,9 @@ class Booking(Base):
     pre_arrival_email_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     payment_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     payment_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    payment_receipt_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    payment_receipt_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    payment_receipt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
