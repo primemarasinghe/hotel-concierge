@@ -3209,6 +3209,15 @@ def whatsapp_inbound(
     else:
         user_text = (payload.get("message") or payload.get("text") or "").strip()
 
+    # Image messages — treat as a receipt submission for bank-transfer bookings
+    if message_type == "image":
+        _wa_send(to_number, {"type": "text", "text": (
+            "📸 Thank you! We've received your payment receipt.\n\n"
+            "Our team will verify the payment and confirm your booking shortly. "
+            "You'll receive a confirmation message once it's approved. 🙏"
+        )})
+        return {}
+
     allowed_types = ("text", "voice") + interactive_types
     if message_type not in allowed_types or not user_text:
         _wa_send(to_number, {"type": "text", "text": "Sorry, I can only handle text messages right now. Please type your question."})
