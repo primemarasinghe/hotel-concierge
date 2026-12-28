@@ -902,7 +902,7 @@ function DateRangePicker({ onSelect, onClose, blockedDates = [], fullyBookedDate
 
 const MAXIMIZE_PATH = "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3";
 const MINIMIZE_PATH = "M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3";
-const RESTART_PATH = "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4";
+const RESTART_PATH = "M12 5v14M5 12h14";
 const CLOSE_PATH   = "M6 6l12 12M18 6L6 18";
 const SEND_PATH    = "M4 12h14M13 6l6 6-6 6";
 
