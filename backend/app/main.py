@@ -730,7 +730,7 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                 # WhatsApp confirmation for WA-originated bookings
                 if b.source == "whatsapp" and b.phone:
                     room_name = b.room_type.name if b.room_type else "your room"
-                    _wa_send_proactive(b.phone, (
+                    _wa_send(b.phone, {"type": "text", "text": (
                         f"✅ *Booking Confirmed!*\n\n"
                         f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
                         f"📋 *Reference:* {b.reference}\n"
@@ -739,7 +739,7 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                         f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
                         f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
                         f"We look forward to welcoming you! 🌟"
-                    ))
+                    )})
 
     return Response(content="OK", status_code=200)
 
@@ -3132,19 +3132,24 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
         conv.last_at = datetime.now(timezone.utc)
         db.commit()
 
-        # Booking notification emails (non-PayHere path only — PayHere sends after IPN)
+        # Tag WA bookings + send notification emails
         pd = _prop_email_data(prop)
         for event in agent.events:
             if event["type"] == "booking_created":
                 ref = event["data"]["reference"]
                 b = db.scalar(select(Booking).where(Booking.reference == ref))
-                if b and not settings.payhere_merchant_id:
-                    bd = _booking_email_data(b)
-                    try:
-                        em.booking_received(bd, pd)
-                        em.staff_new_booking(bd, pd)
-                    except Exception:
-                        pass
+                if b:
+                    # Mark the booking as whatsapp-originated so IPN can send WA confirmation
+                    if b.source != "whatsapp":
+                        b.source = "whatsapp"
+                        db.commit()
+                    if not settings.payhere_merchant_id:
+                        bd = _booking_email_data(b)
+                        try:
+                            em.booking_received(bd, pd)
+                            em.staff_new_booking(bd, pd)
+                        except Exception:
+                            pass
         db.close()
 
         _wa_deliver(to_number, reply, agent.events, prop)
