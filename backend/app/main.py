@@ -2923,6 +2923,119 @@ def _wa_seen(key: str) -> bool:
     return False
 
 
+def _wa_send(to_number: str, body: dict) -> None:
+    """POST a single message to the WA Send API."""
+    import httpx
+    if not all([settings.wa_send_url, settings.wa_project_code, settings.wa_project_key, to_number]):
+        return
+    headers = {
+        "X-Project-Code": settings.wa_project_code,
+        "X-Project-Key": settings.wa_project_key,
+        "Content-Type": "application/json",
+    }
+    try:
+        resp = httpx.post(settings.wa_send_url, json={"to_number": to_number, **body}, headers=headers, timeout=10)
+        if not resp.is_success:
+            print(f"[WA send] {resp.status_code}: {resp.text[:200]}")
+    except Exception as exc:
+        print(f"[WA send] error: {exc}")
+
+
+def _wa_deliver(to_number: str, reply: str, events: list) -> None:
+    """Deliver the agent reply via WA Send API, using interactive messages where appropriate."""
+    events_by_type = {e["type"]: e for e in events}
+
+    if "availability_results" in events_by_type:
+        data  = events_by_type["availability_results"]["data"]
+        rooms = data.get("rooms", [])
+        currency = data.get("currency", "LKR")
+        _wa_send(to_number, {"type": "text", "text": reply})
+        if rooms:
+            if len(rooms) <= 3:
+                _wa_send(to_number, {
+                    "type": "button",
+                    "text": "Tap to choose your room:",
+                    "buttons": [r["name"][:20] for r in rooms[:3]],
+                })
+            else:
+                _wa_send(to_number, {
+                    "type": "list",
+                    "text": "Choose your room:",
+                    "list_title": "Available Rooms",
+                    "items": [
+                        {"title": r["name"][:24],
+                         "description": f"{currency} {r['base_rate']:,}/night · up to {r['max_adults']} adults"}
+                        for r in rooms[:10]
+                    ],
+                })
+
+    elif "quote_result" in events_by_type:
+        _wa_send(to_number, {"type": "text", "text": reply})
+        _wa_send(to_number, {
+            "type": "button",
+            "text": "Shall I go ahead and confirm this booking?",
+            "buttons": ["✅ Confirm booking", "❌ Cancel"],
+        })
+
+    elif not events and ("adult" in reply.lower() or "how many" in reply.lower()):
+        _wa_send(to_number, {"type": "text", "text": reply})
+        _wa_send(to_number, {
+            "type": "button",
+            "text": "Number of adults staying:",
+            "buttons": ["1 adult", "2 adults", "3 or more"],
+        })
+
+    else:
+        _wa_send(to_number, {"type": "text", "text": reply})
+
+
+def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, contact: str) -> None:
+    """Background task: run agent, persist messages, deliver reply via WA Send API."""
+    db = SessionLocal()
+    try:
+        conv = db.get(Conversation, conv_id)
+        prop = db.get(Property, prop_id)
+        agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
+        try:
+            reply = agent.run(user_text)
+        except Exception as exc:
+            db.rollback()
+            reply = f"Sorry, I'm having trouble right now. Please try again or contact us at {contact}."
+            agent.tools_used.append(f"error:{type(exc).__name__}")
+
+        db.add_all([
+            Message(conversation_id=conv.id, role="user",      content=user_text),
+            Message(conversation_id=conv.id, role="assistant", content=reply,
+                    tools_used=agent.tools_used, events=agent.events),
+        ])
+        conv.last_at = datetime.now(timezone.utc)
+        db.commit()
+
+        # Booking confirmation emails
+        pd = _prop_email_data(prop)
+        for event in agent.events:
+            if event["type"] == "booking_created":
+                ref = event["data"]["reference"]
+                b = db.scalar(select(Booking).where(Booking.reference == ref))
+                if b and not settings.payhere_merchant_id:
+                    bd = _booking_email_data(b)
+                    try:
+                        em.booking_received(bd, pd)
+                        em.staff_new_booking(bd, pd)
+                    except Exception:
+                        pass
+        db.close()
+
+        _wa_deliver(to_number, reply, agent.events)
+    except Exception as exc:
+        print(f"[WA process] unhandled error: {exc}")
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+
 @app.post("/whatsapp/inbound")
 def whatsapp_inbound(
     request: Request,
@@ -2932,55 +3045,52 @@ def whatsapp_inbound(
     idempotency_key: str  = Header(default="", alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
-    """Inbound webhook for the ADA WhatsApp Gateway (SLTMobitel).
+    """Inbound webhook for the ADA WhatsApp Gateway (SLTMobitel) — Webhook mode.
 
-    The gateway POSTs each customer message here and expects {"reply": "..."}.
-    Set WA_GATEWAY_SECRET, WA_PROJECT_CODE and WA_SLUG in .env to enable.
+    Returns 200 immediately; the agent runs in the background and sends replies
+    via the WA Send API (interactive buttons/lists where appropriate).
+    Set WA_GATEWAY_SECRET, WA_PROJECT_CODE, WA_PROJECT_KEY and WA_SLUG in .env.
     """
-    # Reject if the integration is not configured
     if not settings.wa_gateway_secret:
         raise HTTPException(503, "WhatsApp integration is not configured.")
 
-    # Verify gateway identity — constant-time compare prevents timing attacks
     if not _hmac.compare_digest(x_gateway_secret, settings.wa_gateway_secret):
         raise HTTPException(401, "Invalid gateway secret.")
 
-    # Skip retries we have already processed
+    # Skip already-processed retries
     if idempotency_key and _wa_seen(idempotency_key):
-        return {"reply": None}  # 200 OK, no duplicate send
+        return {}  # 200 OK, no duplicate processing
 
-    # Rate limit per customer number — 20 messages / hour
-    customer_key = payload.get("customer_number", _client_ip(request))
+    to_number = payload.get("customer_number", "")
+
+    # Rate limit per customer — 20 messages / hour
+    customer_key = to_number or _client_ip(request)
     ok, retry_after = wa_limiter.check(customer_key)
     if not ok:
-        return {"reply": f"You're sending messages too quickly. Please wait {retry_after // 60 + 1} minute(s) before trying again."}
+        _wa_send(to_number, {"type": "text", "text": f"You're sending messages too quickly. Please wait {retry_after // 60 + 1} minute(s) before trying again."})
+        return {}
 
-    # Only handle text messages; ignore images / documents / etc. gracefully
     message_type = payload.get("message_type", "text")
     user_text    = (payload.get("message") or payload.get("text") or "").strip()
 
     if message_type not in ("text", "voice") or not user_text:
-        return {"reply": "Sorry, I can only handle text messages right now. Please type your question."}
+        _wa_send(to_number, {"type": "text", "text": "Sorry, I can only handle text messages right now. Please type your question."})
+        return {}
 
-    # Look up the property this WhatsApp number serves
     prop = db.scalar(select(Property).where(Property.slug == settings.wa_slug))
     if not prop:
         raise HTTPException(503, f"Property '{settings.wa_slug}' not found in database.")
 
-    # conversation_key is stable per project + customer — use it as the session ID.
-    # Prefix with "wa:" to keep it separate from web widget sessions.
-    # A new conversation is started after 2 hours of inactivity.
+    # Find or create conversation (2-hour inactivity = new session)
     conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
-    base_id = f"wa:{conv_key}"[:60]
-
-    conv = db.get(Conversation, base_id)
+    base_id  = f"wa:{conv_key}"[:60]
+    conv     = db.get(Conversation, base_id)
     session_gap = timedelta(hours=2)
-    now_utc = datetime.now(timezone.utc)
-    if conv and (now_utc - conv.last_at.replace(tzinfo=timezone.utc if conv.last_at.tzinfo is None else conv.last_at.tzinfo)) > session_gap:
-        # Previous session expired — start a fresh conversation with a timestamped ID
-        ts = str(int(now_utc.timestamp()))
-        new_id = f"{base_id}:{ts}"[:64]
-        conv = Conversation(id=new_id, property_id=prop.id, source="whatsapp")
+    now_utc     = datetime.now(timezone.utc)
+
+    if conv and (now_utc - conv.last_at.replace(tzinfo=conv.last_at.tzinfo or timezone.utc)) > session_gap:
+        ts   = str(int(now_utc.timestamp()))
+        conv = Conversation(id=f"{base_id}:{ts}"[:64], property_id=prop.id, source="whatsapp")
         db.add(conv)
         db.commit()
     elif not conv:
@@ -2988,32 +3098,6 @@ def whatsapp_inbound(
         db.add(conv)
         db.commit()
 
-    agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
-    try:
-        reply = agent.run(user_text)
-    except Exception as e:
-        db.rollback()
-        contact = (prop.contact or {}).get("phone", "the front desk")
-        reply = f"Sorry, I'm having trouble right now. Please try again in a moment or contact us at {contact}."
-        agent.tools_used.append(f"error:{type(e).__name__}")
-
-    db.add_all([
-        Message(conversation_id=conv.id, role="user",      content=user_text),
-        Message(conversation_id=conv.id, role="assistant", content=reply,
-                tools_used=agent.tools_used, events=agent.events),
-    ])
-    conv.last_at = datetime.now(timezone.utc)
-    db.commit()
-
-    # Fire booking emails (same logic as the web chat endpoint)
-    pd = _prop_email_data(prop)
-    for event in agent.events:
-        if event["type"] == "booking_created":
-            ref = event["data"]["reference"]
-            b = db.scalar(select(Booking).where(Booking.reference == ref))
-            if b and not settings.payhere_merchant_id:
-                bd = _booking_email_data(b)
-                background_tasks.add_task(em.booking_received, bd, pd)
-                background_tasks.add_task(em.staff_new_booking, bd, pd)
-
-    return {"reply": reply}
+    contact = (prop.contact or {}).get("phone", "the front desk")
+    background_tasks.add_task(_wa_process, conv.id, prop.id, user_text, to_number, contact)
+    return {}
