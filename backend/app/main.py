@@ -691,10 +691,11 @@ def booking_confirm_payment(
     # WhatsApp confirmation for WA-originated bookings
     if b.source == "whatsapp":
         sid = b.session_id or ""
-        wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+        # sid is the conv_id: "wa:{number}" or "wa:{number}:{timestamp}"
+        wa_number = sid[3:].split(":")[0] if sid.startswith("wa:") else b.phone
         if wa_number:
             room_name = b.room_type.name if b.room_type else "your room"
-            _wa_send(wa_number, {"type": "text", "text": (
+            confirmation_text = (
                 f"💳 *Payment Successful!*\n"
                 f"✅ *Booking Confirmed!*\n\n"
                 f"Dear {b.guest_name}, your payment has been received and your booking at *{prop.name}* is confirmed.\n\n"
@@ -704,7 +705,13 @@ def booking_confirm_payment(
                 f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
                 f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
                 f"A confirmation email has been sent to you. We look forward to welcoming you! 🌟"
-            )})
+            )
+            _wa_send(wa_number, {"type": "text", "text": confirmation_text})
+            # Save to conversation history so admin chat panel shows it
+            conv = db.get(Conversation, sid)
+            if conv:
+                db.add(Message(conversation_id=conv.id, role="assistant", content=confirmation_text))
+                db.commit()
     return {"ok": True, "reference": reference, "status": "confirmed"}
 
 
@@ -749,22 +756,32 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                 background_tasks.add_task(em.staff_booking_confirmed, bd, pd)                # admin
                 # WhatsApp confirmation for WA-originated bookings
                 wa_number = None
+                wa_conv_id = None
                 if b.source == "whatsapp":
                     sid = b.session_id or ""
-                    wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+                    wa_number = sid[3:].split(":")[0] if sid.startswith("wa:") else b.phone
+                    wa_conv_id = sid if sid.startswith("wa:") else None
                     print(f"[IPN] WA booking {order_id}: source=whatsapp session_id={b.session_id!r} wa_number={wa_number!r}")
                 if wa_number:
                     room_name = b.room_type.name if b.room_type else "your room"
-                    _wa_send(wa_number, {"type": "text", "text": (
+                    confirmation_text = (
+                        f"💳 *Payment Successful!*\n"
                         f"✅ *Booking Confirmed!*\n\n"
-                        f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
+                        f"Dear {b.guest_name}, your payment has been received and your booking at *{prop.name}* is confirmed.\n\n"
                         f"📋 *Reference:* {b.reference}\n"
                         f"🏠 *Room:* {room_name}\n"
                         f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')}\n"
                         f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
                         f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
                         f"We look forward to welcoming you! 🌟"
-                    )})
+                    )
+                    _wa_send(wa_number, {"type": "text", "text": confirmation_text})
+                    # Save to conversation history so admin chat panel shows it
+                    if wa_conv_id:
+                        conv = db.get(Conversation, wa_conv_id)
+                        if conv:
+                            db.add(Message(conversation_id=conv.id, role="assistant", content=confirmation_text))
+                            db.commit()
 
     return Response(content="OK", status_code=200)
 
@@ -3176,9 +3193,10 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                     # Mark the booking as whatsapp-originated so IPN can send WA confirmation
                     if b.source != "whatsapp":
                         b.source = "whatsapp"
-                    # Store the WA sender number (international format from gateway)
-                    # so IPN can send the confirmation to the right number
-                    b.session_id = f"wa:{to_number}"
+                    # Store the conversation ID so IPN/confirm-payment can
+                    # look up the conversation and save the confirmation message.
+                    # WA number is recoverable: sid[3:].split(":")[0]
+                    b.session_id = conv_id
                     db.commit()
                     if not settings.payhere_merchant_id:
                         bd = _booking_email_data(b)
