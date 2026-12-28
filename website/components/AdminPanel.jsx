@@ -14,6 +14,16 @@ function timeSince(ts) {
   return `${Math.floor(s / 60)}m ago`;
 }
 
+function fmtBookedAt(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const mon = d.toLocaleString("en-US", { month: "short" });
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getDate()} ${mon} · ${hh}:${mm}`;
+}
+
 const STATUS_LABEL = {
   pending:   "Pending",
   confirmed: "Confirmed",
@@ -1147,6 +1157,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
               {filtered.map(b => {
                 const isExpanded = expandedRow === b.reference;
                 const isPhone = b.source === "phone";
+                const isWhatsApp = b.source === "whatsapp";
                 return (
                   <>
                     <tr
@@ -1155,7 +1166,14 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                       style={{ cursor: "pointer" }}
                       onClick={() => toggleRow(b.reference)}
                     >
-                      <td className="ref">{b.reference}</td>
+                      <td className="ref">
+                        {b.reference}
+                        {b.created_at && (
+                          <small style={{ display: "block", fontSize: "0.68rem", color: "#94A3B8", marginTop: 2, fontWeight: 400 }}>
+                            {fmtBookedAt(b.created_at)}
+                          </small>
+                        )}
+                      </td>
                       <td>
                         <div className="bk-guest-cell">
                           <div className="bk-avatar" aria-hidden="true">{(b.guest_name || "?").charAt(0).toUpperCase()}</div>
@@ -1178,7 +1196,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                       <td className="num">{money(b.total, b.currency)}</td>
                       <td style={{ whiteSpace: "nowrap" }}>
                         <Status value={b.status}/>
-                        {(isPhone || b.payment_receipt_name) && (
+                        {(isPhone || isWhatsApp || b.payment_receipt_name) && (
                           <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 5, fontSize: "0.72rem", color: "#94A3B8" }}>
                             {isPhone && (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
@@ -1186,7 +1204,16 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                 Phone
                               </span>
                             )}
-                            {isPhone && b.payment_receipt_name && <span aria-hidden="true">·</span>}
+                            {isWhatsApp && (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, color: "#25D366" }}>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+                                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+                                  <path d="M11.994 1.001C5.971 1.001 1.001 5.971 1.001 11.994c0 1.95.504 3.785 1.388 5.38L1 23l5.772-1.37c1.555.843 3.33 1.325 5.222 1.325 6.023 0 10.993-4.97 10.993-10.993S18.017 1 11.994 1zm0 20.065a9.082 9.082 0 0 1-4.63-1.265l-.332-.197-3.428.812.826-3.344-.216-.343a9.059 9.059 0 0 1-1.388-4.84c0-5.015 4.08-9.095 9.092-9.095 5.015 0 9.096 4.08 9.096 9.095 0 5.011-4.08 9.077-9.02 9.077z"/>
+                                </svg>
+                                WhatsApp
+                              </span>
+                            )}
+                            {(isPhone || isWhatsApp) && b.payment_receipt_name && <span aria-hidden="true">·</span>}
                             {b.payment_receipt_name && (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 3, color: "#059669" }}>
                                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>

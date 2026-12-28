@@ -1113,7 +1113,7 @@ def admin_bookings(
     if date_to:
         q = q.where(Booking.check_in <= date_to)
     total = db.scalar(select(func.count()).select_from(q.subquery()))
-    rows = db.scalars(q.order_by(Booking.check_in.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    rows = db.scalars(q.order_by(Booking.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()
 
     # Auto-confirm any bookings that were paid but left as pending (e.g. IPN not configured)
     changed = False
