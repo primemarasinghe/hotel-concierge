@@ -17,6 +17,15 @@ export default function PayPage() {
   }, [slug, reference]);
 
   function pay() {
+    // Store token in sessionStorage so the return page can confirm server-side
+    // (PayHere sandbox IPN is unreliable; this is the fallback)
+    if (data?.confirm_token) {
+      try {
+        sessionStorage.setItem('ph_confirm', JSON.stringify({
+          slug, reference, token: data.confirm_token,
+        }));
+      } catch (_) {}
+    }
     formRef.current?.submit();
   }
 

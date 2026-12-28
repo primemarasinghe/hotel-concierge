@@ -1,12 +1,32 @@
 'use client';
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 function ReturnContent() {
   const params     = useSearchParams();
-  const ref        = params.get("payment_ref") || params.get("ref") || "";
+  const ref        = params.get("payment_ref") || params.get("ref") || params.get("order_id") || "";
   const statusCode = params.get("status_code") || "2";
   const success    = statusCode === "2";
+  const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    if (!success || !ref) return;
+    // Client-side confirmation fallback: PayHere sandbox rarely sends IPN.
+    // We stored the HMAC token before the form submit; use it now.
+    try {
+      const raw = sessionStorage.getItem('ph_confirm');
+      if (!raw) return;
+      const { slug, reference, token } = JSON.parse(raw);
+      if (reference !== ref) return;
+      sessionStorage.removeItem('ph_confirm');
+      fetch(`/api/properties/${slug}/bookings/${reference}/confirm-payment?token=${encodeURIComponent(token)}`, {
+        method: 'POST',
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d?.ok) setConfirmed(true); })
+        .catch(() => {});
+    } catch (_) {}
+  }, [success, ref]);
 
   return (
     <div style={styles.page}>

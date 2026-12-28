@@ -688,6 +688,22 @@ def booking_confirm_payment(
     pd = _prop_email_data(prop)
     background_tasks.add_task(em.booking_confirmed, bd, pd, b.payment_id or "")
     background_tasks.add_task(em.staff_booking_confirmed, bd, pd)
+    # WhatsApp confirmation for WA-originated bookings
+    if b.source == "whatsapp":
+        sid = b.session_id or ""
+        wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+        if wa_number:
+            room_name = b.room_type.name if b.room_type else "your room"
+            _wa_send(wa_number, {"type": "text", "text": (
+                f"✅ *Booking Confirmed!*\n\n"
+                f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
+                f"📋 *Reference:* {b.reference}\n"
+                f"🏠 *Room:* {room_name}\n"
+                f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')}\n"
+                f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
+                f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
+                f"We look forward to welcoming you! 🌟"
+            )})
     return {"ok": True, "reference": reference, "status": "confirmed"}
 
 
