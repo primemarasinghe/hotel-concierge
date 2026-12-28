@@ -2949,7 +2949,9 @@ def _wa_deliver(to_number: str, reply: str, events: list) -> None:
         data  = events_by_type["availability_results"]["data"]
         rooms = data.get("rooms", [])
         currency = data.get("currency", "LKR")
-        _wa_send(to_number, {"type": "text", "text": reply})
+        # Only send the first line of the reply — strip any room listings the LLM added
+        intro = reply.split("\n")[0].strip() or "🏡 Available rooms for your dates:"
+        _wa_send(to_number, {"type": "text", "text": intro})
         if rooms:
             if len(rooms) <= 3:
                 _wa_send(to_number, {
@@ -2958,15 +2960,18 @@ def _wa_deliver(to_number: str, reply: str, events: list) -> None:
                     "buttons": [r["name"][:20] for r in rooms[:3]],
                 })
             else:
-                # More than 3 rooms: show first 3 as buttons + mention others in text
+                # More than 3 rooms: show first 3 as buttons, rest by typing
                 _wa_send(to_number, {
                     "type": "button",
-                    "text": "Choose a room (or type the name):",
+                    "text": f"Choose a room (or type the name for {', '.join(r['name'] for r in rooms[3:])}):",
                     "buttons": [r["name"][:20] for r in rooms[:3]],
                 })
 
     elif "quote_result" in events_by_type:
-        _wa_send(to_number, {"type": "text", "text": reply})
+        # Strip any trailing confirmation question the LLM added — buttons handle that
+        import re as _re
+        clean = _re.sub(r"\n*(Shall I|Would you like|Ready to|Shall I go ahead)[^\n]*\??\s*$", "", reply, flags=_re.IGNORECASE).rstrip()
+        _wa_send(to_number, {"type": "text", "text": clean or reply})
         _wa_send(to_number, {
             "type": "button",
             "text": "Shall I go ahead and confirm this booking?",
