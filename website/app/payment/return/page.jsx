@@ -3,22 +3,29 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 function ReturnContent() {
-  const params = useSearchParams();
-  const ref    = params.get("payment_ref") || params.get("ref") || "";
+  const params     = useSearchParams();
+  const ref        = params.get("payment_ref") || params.get("ref") || "";
+  const statusCode = params.get("status_code") || "2";
+  const success    = statusCode === "2";
 
   return (
     <div style={styles.page}>
       <div style={styles.card}>
 
-        {/* Success icon */}
-        <div style={styles.iconWrap}>
-          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <path d="M8 12l3 3 5-5"/>
-          </svg>
+        {/* Icon */}
+        <div style={{ ...styles.iconWrap, background: success ? "linear-gradient(135deg, #22C55E 0%, #16A34A 100%)" : "linear-gradient(135deg, #EF4444 0%, #DC2626 100%)" }}>
+          {success ? (
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-5"/>
+            </svg>
+          ) : (
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+          )}
         </div>
 
-        <h1 style={styles.title}>Payment Successful!</h1>
+        <h1 style={styles.title}>{success ? "Payment Successful!" : "Payment Not Completed"}</h1>
 
         {ref && (
           <div style={styles.refBox}>
@@ -28,20 +35,23 @@ function ReturnContent() {
         )}
 
         <p style={styles.body}>
-          Your payment has been received and your booking is now confirmed.
+          {success
+            ? "Your payment has been received and your booking is now confirmed."
+            : "Your payment was cancelled or not completed. Your booking is still pending — you can try again or contact us."}
         </p>
 
-        {/* WhatsApp note */}
-        <div style={styles.waNote}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="#25D366" stroke="none" aria-hidden="true">
-            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
-            <path d="M11.994 1.001C5.971 1.001 1.001 5.971 1.001 11.994c0 1.95.504 3.785 1.388 5.38L1 23l5.772-1.37c1.555.843 3.33 1.325 5.222 1.325 6.023 0 10.993-4.97 10.993-10.993S18.017 1 11.994 1zm0 20.065a9.082 9.082 0 0 1-4.63-1.265l-.332-.197-3.428.812.826-3.344-.216-.343a9.059 9.059 0 0 1-1.388-4.84c0-5.015 4.08-9.095 9.092-9.095 5.015 0 9.096 4.08 9.096 9.095 0 5.011-4.08 9.077-9.02 9.077z"/>
-          </svg>
-          <span>If you booked via WhatsApp, a confirmation message will be sent to you shortly.</span>
-        </div>
+        {success && (
+          <div style={styles.waNote}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#25D366" stroke="none" aria-hidden="true">
+              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+              <path d="M11.994 1.001C5.971 1.001 1.001 5.971 1.001 11.994c0 1.95.504 3.785 1.388 5.38L1 23l5.772-1.37c1.555.843 3.33 1.325 5.222 1.325 6.023 0 10.993-4.97 10.993-10.993S18.017 1 11.994 1zm0 20.065a9.082 9.082 0 0 1-4.63-1.265l-.332-.197-3.428.812.826-3.344-.216-.343a9.059 9.059 0 0 1-1.388-4.84c0-5.015 4.08-9.095 9.092-9.095 5.015 0 9.096 4.08 9.096 9.095 0 5.011-4.08 9.077-9.02 9.077z"/>
+            </svg>
+            <span>If you booked via WhatsApp, a confirmation message will be sent to you shortly.</span>
+          </div>
+        )}
 
         <p style={styles.closeHint}>
-          You can now close this tab and return to WhatsApp.
+          {success ? "You can now close this tab and return to WhatsApp." : "You can close this tab."}
         </p>
 
         <button onClick={() => window.close()} style={styles.closeBtn}>

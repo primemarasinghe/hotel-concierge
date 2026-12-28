@@ -712,7 +712,10 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
     ).hexdigest().upper()
 
     if local_sig != md5sig.upper():
+        print(f"[IPN] HASH_MISMATCH order={order_id} status={status_code} local={local_sig} remote={md5sig.upper()}")
         return Response(content="HASH_MISMATCH", status_code=200)
+
+    print(f"[IPN] payment received order={order_id} status={status_code} amount={payhere_amount} {payhere_curr}")
 
     if status_code == "2":  # Payment successful
         b = db.scalar(select(Booking).where(Booking.reference == order_id))
@@ -732,6 +735,7 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                 if b.source == "whatsapp":
                     sid = b.session_id or ""
                     wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+                    print(f"[IPN] WA booking {order_id}: source=whatsapp session_id={b.session_id!r} wa_number={wa_number!r}")
                 if wa_number:
                     room_name = b.room_type.name if b.room_type else "your room"
                     _wa_send(wa_number, {"type": "text", "text": (
