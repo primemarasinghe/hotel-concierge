@@ -6,9 +6,10 @@ import ChatWidget from './ChatWidget';
 
 export default function SiteShell({ children }) {
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith('/admin');
+  const isAdmin   = pathname?.startsWith('/admin');
+  const isPayment = pathname?.startsWith('/payment') || pathname?.startsWith('/pay');
 
-  if (isAdmin) return <>{children}</>;
+  if (isAdmin || isPayment) return <>{children}</>;
 
   return (
     <>
