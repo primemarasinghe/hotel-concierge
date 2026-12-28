@@ -3071,9 +3071,25 @@ def whatsapp_inbound(
         return {}
 
     message_type = payload.get("message_type", "text")
-    user_text    = (payload.get("message") or payload.get("text") or "").strip()
 
-    if message_type not in ("text", "voice") or not user_text:
+    # Button/list replies come back as "button", "interactive", "button_reply", or "list_reply".
+    # The selected label is in `message` / `text`, or nested under button_reply.title / list_reply.title.
+    interactive_types = ("button", "interactive", "button_reply", "list_reply", "quick_reply")
+    if message_type in interactive_types:
+        # Try top-level message field first, then nested reply objects
+        btn = payload.get("button_reply") or payload.get("list_reply") or {}
+        user_text = (
+            payload.get("message")
+            or payload.get("text")
+            or btn.get("title")
+            or btn.get("id")
+            or ""
+        ).strip()
+    else:
+        user_text = (payload.get("message") or payload.get("text") or "").strip()
+
+    allowed_types = ("text", "voice") + interactive_types
+    if message_type not in allowed_types or not user_text:
         _wa_send(to_number, {"type": "text", "text": "Sorry, I can only handle text messages right now. Please type your question."})
         return {}
 
