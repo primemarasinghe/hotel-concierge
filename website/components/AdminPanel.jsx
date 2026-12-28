@@ -68,6 +68,25 @@ function ToastStack({ items }) {
 }
 
 
+// ── Count-up animation hook ───────────────────────────────────────────────────
+function useCountUp(target, duration = 900) {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (!target) { setVal(0); return; }
+    let start = null;
+    const step = (ts) => {
+      if (!start) start = ts;
+      const p = Math.min((ts - start) / duration, 1);
+      const e = 1 - Math.pow(1 - p, 3);
+      setVal(Math.round(e * target));
+      if (p < 1) requestAnimationFrame(step);
+      else setVal(target);
+    };
+    requestAnimationFrame(step);
+  }, [target, duration]);
+  return val;
+}
+
 // ── Stat cards ────────────────────────────────────────────────────────────────
 const ICONS = {
   arrivals:   "M5 12h14M12 5l7 7-7 7",
@@ -76,11 +95,13 @@ const ICONS = {
   pending:    "M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM12 6v6l4 2",
 handoffs:   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 13.09a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.26 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z",
 };
-function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blue" }) {
+function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blue", delay = 0 }) {
   const clickable = !!onClick;
+  const animated = useCountUp(value);
   return (
     <div
-      className={`stat-card stat-${color}${urgent ? " stat-card-urgent" : ""}${clickable ? " stat-card-clickable" : ""}`}
+      className={`stat-card stat-${color} stat-card-animated${urgent ? " stat-card-urgent" : ""}${clickable ? " stat-card-clickable" : ""}`}
+      style={{ animationDelay: `${delay}ms` }}
       onClick={clickable ? onClick : undefined}
       role={clickable ? "button" : undefined}
       tabIndex={clickable ? 0 : undefined}
@@ -96,7 +117,7 @@ function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blu
           <path d={ICONS[iconKey]}/>
         </svg>
       </div>
-      <div className="stat-card-n">{value}</div>
+      <div className="stat-card-n">{animated}</div>
       <div className="stat-card-l">{label}</div>
       {action && value > 0 && (
         <div className="stat-card-action">{action} →</div>
@@ -287,6 +308,34 @@ function RevenueTrend({ months, currency }) {
   );
 }
 
+// ── Occupancy gauge (SVG circular) ────────────────────────────────────────────
+function OccGauge({ pct }) {
+  const r = 38, cx = 52, cy = 52;
+  const circ = 2 * Math.PI * r;
+  const fill = circ * (pct / 100);
+  return (
+    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(139,105,20,0.12)" strokeWidth="9"/>
+      <circle cx={cx} cy={cy} r={r} fill="none"
+        stroke="url(#occGrad)" strokeWidth="9"
+        strokeDasharray={`${fill} ${circ}`}
+        strokeLinecap="round"
+        style={{ transform: "rotate(-90deg)", transformOrigin: "52px 52px", transition: "stroke-dasharray 1.2s cubic-bezier(0.4,0,0.2,1)" }}
+      />
+      <defs>
+        <linearGradient id="occGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#8B6914"/>
+          <stop offset="100%" stopColor="#D4A843"/>
+        </linearGradient>
+      </defs>
+      <text x={cx} y={cy - 4} textAnchor="middle" fill="#2D1F0A"
+        style={{ font: "800 1.4rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "-0.04em" }}>{pct}</text>
+      <text x={cx} y={cy + 14} textAnchor="middle" fill="#8A7A6A"
+        style={{ font: "500 0.6rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "0.08em", textTransform: "uppercase" }}>% occ</text>
+    </svg>
+  );
+}
+
 // ── Overview ──────────────────────────────────────────────────────────────────
 function Overview({ a, slug, goTo }) {
   const [s, setS] = useState(null);
@@ -310,24 +359,36 @@ function Overview({ a, slug, goTo }) {
           <p className="ov-hero-date">{dateLabel}</p>
           <h2 className="ov-hero-title">{greeting}</h2>
           <p className="ov-hero-sub">Here's your day at Leisureville Sigiriya</p>
+          <div className="ov-hero-kpi-strip">
+            <div className="ov-hero-kpi">
+              <span className="ov-hero-kpi-val">{money(s.revenue_mtd, s.currency)}</span>
+              <span className="ov-hero-kpi-lbl">Revenue MTD</span>
+            </div>
+            <div className="ov-hero-kpi-sep"/>
+            <div className="ov-hero-kpi">
+              <span className="ov-hero-kpi-val">{s.adr_mtd ? money(s.adr_mtd, s.currency) : "—"}</span>
+              <span className="ov-hero-kpi-lbl">Avg Daily Rate</span>
+            </div>
+            <div className="ov-hero-kpi-sep"/>
+            <div className="ov-hero-kpi">
+              <span className="ov-hero-kpi-val">{s.occupancy_pct_mtd ?? 0}%</span>
+              <span className="ov-hero-kpi-lbl">Occupancy MTD</span>
+            </div>
+          </div>
         </div>
         {totalUnits > 0 && (
           <div className="ov-hero-occ">
-            <div className="ov-hero-occ-num">{occPct}<span>%</span></div>
-            <div className="ov-hero-occ-label">occupied tonight</div>
-            <div className="ov-occ-track">
-              <div className="ov-occ-fill" style={{ width: `${occPct}%` }} />
-            </div>
-            <div className="ov-hero-occ-rooms">{s.in_house} of {totalUnits} rooms</div>
+            <OccGauge pct={occPct}/>
+            <div className="ov-hero-occ-rooms">{s.in_house} of {totalUnits} rooms tonight</div>
           </div>
         )}
       </div>
 
       {/* ── 3 stat cards ── */}
       <div className="ov-glance-3">
-        <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today" />
-        <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today" />
-        <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight" />
+        <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today"   delay={0}/>
+        <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today"  delay={120}/>
+        <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight"  delay={240}/>
       </div>
 
       {/* ── Needs attention compact banner ── */}
@@ -3420,8 +3481,8 @@ function BlockedDates({ a, slug, toast }) {
 
   useEffect(() => { load(); }, [slug]); // eslint-disable-line
 
-  async function load() {
-    setLoading(true);
+  async function load(silent = false) {
+    if (!silent) setLoading(true);
     try {
       const [bds, rs] = await Promise.all([a.blockedDates(slug), a.rooms(slug)]);
       setEntries(bds);
@@ -3429,7 +3490,7 @@ function BlockedDates({ a, slug, toast }) {
     } catch (e) {
       toast(e.message || "Failed to load blocked dates", true);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -3452,15 +3513,16 @@ function BlockedDates({ a, slug, toast }) {
     if (dates.length > 90) { toast("Select a range of 90 days or fewer", true); return; }
     setSaving(true);
     try {
-      const res = await a.addBlockedDates(slug, {
-        dates,
-        room_type_id: fRoom ? parseInt(fRoom) : null,
-        reason: fReason,
-      });
-      toast(`${res.added} date${res.added !== 1 ? "s" : ""} blocked successfully`);
+      const roomId = fRoom ? parseInt(fRoom) : null;
+      const res = await a.addBlockedDates(slug, { dates, room_type_id: roomId, reason: fReason });
+      // Reload fresh data while still in saving state (no loading spinner)
+      const [bds, rs] = await Promise.all([a.blockedDates(slug), a.rooms(slug)]);
+      // Atomic: form closes + entries update + rooms update in one render
       setAdding(false);
       setFStart(""); setFEnd(""); setFRoom(""); setFReason("slt_internal");
-      load();
+      setEntries(bds);
+      setRooms(rs);
+      toast(`${res.added} date${res.added !== 1 ? "s" : ""} blocked successfully`);
     } catch (e) {
       toast(e.message || "Failed to add blocked dates", true);
     } finally {
@@ -3505,7 +3567,7 @@ function BlockedDates({ a, slug, toast }) {
   const REASON_CFG = {
     slt_internal: { label: "SLT Internal", bg: "#FEF3C7", color: "#92400E", dot: "#F59E0B" },
     maintenance:  { label: "Maintenance",  bg: "#FEE2E2", color: "#991B1B", dot: "#EF4444" },
-    manual:       { label: "Manual block", bg: "#EFF6FF", color: "#1E40AF", dot: "#3B82F6" },
+    manual:       { label: "Manual block", bg: "#F5EDD9", color: "#8B6914", dot: "#D4A843" },
   };
 
   const previewCount = fStart ? datesInRange(fStart, fEnd || fStart).length : 0;
@@ -3513,8 +3575,8 @@ function BlockedDates({ a, slug, toast }) {
 
   if (loading) return (
     <div style={{ padding: "60px 0", textAlign: "center" }}>
-      <div style={{ width: 32, height: 32, border: "3px solid #E2E8F0", borderTopColor: "#6366F1", borderRadius: "50%", margin: "0 auto 12px", animation: "spin 0.8s linear infinite" }} />
-      <p style={{ fontSize: "0.85rem", color: "#94A3B8" }}>Loading blocked dates…</p>
+      <div style={{ width: 32, height: 32, border: "3px solid #E8DCC8", borderTopColor: "#8B6914", borderRadius: "50%", margin: "0 auto 12px", animation: "spin 0.8s linear infinite" }} />
+      <p style={{ fontSize: "0.85rem", color: "#8A7A6A" }}>Loading blocked dates…</p>
     </div>
   );
 
@@ -3541,7 +3603,7 @@ function BlockedDates({ a, slug, toast }) {
         <button
           className="adm-btn"
           onClick={() => { setAdding(!adding); if (adding) { setFStart(""); setFEnd(""); setFRoom(""); setFReason("slt_internal"); } }}
-          style={adding ? { background: "#F1F5F9", color: "#475569", border: "1px solid #CBD5E1" } : {}}
+          style={adding ? { background: "#F5EDD9", color: "#8B6914", border: "1px solid #E8DCC8" } : {}}
         >
           {adding ? (
             <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><path d="M18 6L6 18M6 6l12 12"/></svg>Cancel</>
@@ -3554,24 +3616,27 @@ function BlockedDates({ a, slug, toast }) {
       {/* Add form */}
       {adding && (
         <div style={{
-          background: "#FAFAFA", border: "1.5px solid #E2E8F0", borderRadius: 14,
-          padding: "22px 24px", marginBottom: 28,
-          boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
+          background: "linear-gradient(135deg, #FFFDF9 0%, #FBF5E8 100%)",
+          border: "1.5px solid #E8DCC8", borderRadius: 16,
+          padding: "24px 26px", marginBottom: 28,
+          boxShadow: "0 4px 20px rgba(45,31,10,0.07)",
         }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-            </svg>
-            <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "#1E293B" }}>New block</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid #E8DCC8" }}>
+            <div style={{ width: 32, height: 32, borderRadius: 9, background: "#F5EDD9", border: "1px solid #E8DCC8", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+            </div>
+            <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "#2D1F0A" }}>New block</span>
           </div>
 
           {/* Calendar picker */}
-          <div style={{ marginBottom: 18 }}>
-            <label className="adm-label" style={{ marginBottom: 8, display: "block" }}>
+          <div style={{ marginBottom: 20 }}>
+            <label className="adm-label" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
               Select dates <span style={{ color: "#EF4444" }}>*</span>
-              <span style={{ fontWeight: 400, color: "#94A3B8", marginLeft: 6 }}>Click once for a single day, click a second date for a range</span>
+              <span style={{ fontWeight: 400, color: "#8A7A6A", fontSize: "0.78rem" }}>Click once for a single day, click a second date for a range</span>
             </label>
-            <div style={{ background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "16px 18px" }}>
+            <div style={{ background: "#FFFDF9", border: "1.5px solid #E8DCC8", borderRadius: 14, padding: "16px 18px" }}>
               <AdminRangePicker
                 start={fStart}
                 end={fEnd}
@@ -3582,11 +3647,11 @@ function BlockedDates({ a, slug, toast }) {
             </div>
             {/* Selected range summary */}
             {fStart && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, padding: "8px 12px", background: "#F5EDD9", borderRadius: 9, border: "1px solid #E8DCC8" }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
                 </svg>
-                <span style={{ fontSize: "0.82rem", color: "#4338CA", fontWeight: 500 }}>
+                <span style={{ fontSize: "0.82rem", color: "#8B6914", fontWeight: 600, flex: 1 }}>
                   {fEnd && fEnd !== fStart
                     ? <>{new Date(fStart+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} → {new Date(fEnd+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}</>
                     : <>{new Date(fStart+"T00:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</>
@@ -3594,7 +3659,7 @@ function BlockedDates({ a, slug, toast }) {
                 </span>
                 <button
                   onClick={() => { setFStart(""); setFEnd(""); }}
-                  style={{ marginLeft: 4, fontSize: "0.72rem", color: "#94A3B8", background: "none", border: "none", cursor: "pointer", padding: "0 4px" }}
+                  style={{ fontSize: "0.72rem", color: "#8A7A6A", background: "none", border: "none", cursor: "pointer", padding: "0 4px", textDecoration: "underline" }}
                 >
                   Clear
                 </button>
@@ -3661,20 +3726,30 @@ function BlockedDates({ a, slug, toast }) {
       {/* Empty state */}
       {entries.length === 0 && !adding && (
         <div style={{
-          textAlign: "center", padding: "56px 24px",
-          background: "#FAFAFA", borderRadius: 14, border: "1.5px dashed #E2E8F0",
+          textAlign: "center", padding: "64px 24px",
+          background: "linear-gradient(135deg, #FFFDF9 0%, #FBF5E8 100%)",
+          borderRadius: 16, border: "1.5px dashed #D4A843",
         }}>
           <div style={{
-            width: 52, height: 52, borderRadius: "50%",
-            background: "#F1F5F9", display: "inline-flex",
-            alignItems: "center", justifyContent: "center", marginBottom: 16,
+            width: 60, height: 60, borderRadius: "50%",
+            background: "linear-gradient(135deg, #F5EDD9, #EDE0C4)",
+            border: "1px solid #E8DCC8",
+            display: "inline-flex",
+            alignItems: "center", justifyContent: "center", marginBottom: 18,
           }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
             </svg>
           </div>
-          <p style={{ fontSize: "0.95rem", fontWeight: 600, color: "#334155", margin: "0 0 6px" }}>No blocked dates</p>
-          <p style={{ fontSize: "0.84rem", color: "#94A3B8", margin: 0 }}>All dates are open for guest bookings.</p>
+          <p style={{ fontSize: "0.98rem", fontWeight: 700, color: "#2D1F0A", margin: "0 0 6px" }}>No blocked dates</p>
+          <p style={{ fontSize: "0.84rem", color: "#8A7A6A", margin: "0 0 20px" }}>All dates are open for guest bookings.</p>
+          <button
+            className="adm-btn"
+            onClick={() => setAdding(true)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6 }}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Block some dates
+          </button>
         </div>
       )}
 
@@ -3683,25 +3758,26 @@ function BlockedDates({ a, slug, toast }) {
         <div key={month} style={{ marginBottom: 28 }}>
           {/* Month header */}
           <div style={{
-            display: "flex", alignItems: "center", gap: 10, marginBottom: 10,
+            display: "flex", alignItems: "center", gap: 10, marginBottom: 12,
           }}>
             <span style={{
-              fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.08em",
-              textTransform: "uppercase", color: "#475569",
+              fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em",
+              textTransform: "uppercase", color: "#6B4F0F",
             }}>
               {fmtMonth(month)}
             </span>
             <span style={{
-              fontSize: "0.68rem", fontWeight: 700, padding: "1px 7px",
-              borderRadius: 20, background: "#F1F5F9", color: "#64748B",
+              fontSize: "0.68rem", fontWeight: 700, padding: "2px 9px",
+              borderRadius: 20, background: "#F5EDD9", color: "#8B6914",
+              border: "1px solid #E8DCC8",
             }}>
               {items.length} day{items.length !== 1 ? "s" : ""}
             </span>
-            <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+            <div style={{ flex: 1, height: 1, background: "#E8DCC8" }} />
           </div>
 
           {/* Date rows */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
             {items.map(bd => {
               const { day, wd, mon } = fmtDay(bd.date);
               const roomName = bd.room_type_id
@@ -3715,31 +3791,32 @@ function BlockedDates({ a, slug, toast }) {
                   key={bd.id}
                   style={{
                     display: "flex", alignItems: "center", gap: 12,
-                    padding: "10px 14px", borderRadius: 10,
-                    background: "#FFFFFF", border: "1px solid #E2E8F0",
-                    transition: "box-shadow 0.15s",
+                    padding: "11px 14px", borderRadius: 12,
+                    background: "#FFFDF9", border: "1px solid #E8DCC8",
+                    transition: "box-shadow 0.15s, background 0.15s",
                     opacity: isDeleting ? 0.5 : 1,
                   }}
-                  onMouseEnter={e => e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,0,0,0.07)"}
-                  onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}
+                  onMouseEnter={e => { e.currentTarget.style.boxShadow = "0 3px 12px rgba(45,31,10,0.09)"; e.currentTarget.style.background = "#FBF5E8"; }}
+                  onMouseLeave={e => { e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.background = "#FFFDF9"; }}
                 >
                   {/* Date badge */}
                   <div style={{
-                    width: 44, flexShrink: 0, textAlign: "center",
-                    background: "#F8FAFC", border: "1px solid #E2E8F0",
-                    borderRadius: 8, padding: "5px 4px",
+                    width: 46, flexShrink: 0, textAlign: "center",
+                    background: "linear-gradient(135deg, #F5EDD9, #EDE0C4)",
+                    border: "1px solid #DDD0B8",
+                    borderRadius: 10, padding: "6px 4px",
                   }}>
-                    <div style={{ fontSize: "0.6rem", fontWeight: 700, textTransform: "uppercase", color: "#94A3B8", letterSpacing: "0.05em", lineHeight: 1 }}>{wd}</div>
-                    <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2 }}>{day}</div>
-                    <div style={{ fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase", color: "#64748B", letterSpacing: "0.05em", lineHeight: 1 }}>{mon}</div>
+                    <div style={{ fontSize: "0.58rem", fontWeight: 700, textTransform: "uppercase", color: "#8B6914", letterSpacing: "0.05em", lineHeight: 1 }}>{wd}</div>
+                    <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#2D1F0A", lineHeight: 1.2 }}>{day}</div>
+                    <div style={{ fontSize: "0.58rem", fontWeight: 700, textTransform: "uppercase", color: "#8B6914", letterSpacing: "0.05em", lineHeight: 1 }}>{mon}</div>
                   </div>
 
                   {/* Room scope */}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "#1E293B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "#2D1F0A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {roomName}
                     </div>
-                    <div style={{ fontSize: "0.75rem", color: "#94A3B8", marginTop: 1 }}>
+                    <div style={{ fontSize: "0.74rem", color: "#8A7A6A", marginTop: 2 }}>
                       {bd.source === "slt_sync" ? "Synced from SLT" : "Added manually"}
                     </div>
                   </div>
@@ -3747,8 +3824,9 @@ function BlockedDates({ a, slug, toast }) {
                   {/* Reason badge */}
                   <span style={{
                     flexShrink: 0, fontSize: "0.72rem", fontWeight: 700,
-                    padding: "3px 10px", borderRadius: 20,
+                    padding: "4px 11px", borderRadius: 20,
                     background: rc.bg, color: rc.color,
+                    border: `1px solid ${rc.dot}33`,
                     display: "flex", alignItems: "center", gap: 5,
                   }}>
                     <span style={{ width: 6, height: 6, borderRadius: "50%", background: rc.dot, flexShrink: 0 }} />
@@ -3761,14 +3839,14 @@ function BlockedDates({ a, slug, toast }) {
                     disabled={isDeleting}
                     title="Remove block"
                     style={{
-                      flexShrink: 0, width: 30, height: 30, borderRadius: 8,
-                      border: "1px solid #E2E8F0", background: "#FFF",
+                      flexShrink: 0, width: 32, height: 32, borderRadius: 9,
+                      border: "1px solid #E8DCC8", background: "#FFFDF9",
                       cursor: isDeleting ? "not-allowed" : "pointer",
                       display: "flex", alignItems: "center", justifyContent: "center",
-                      color: "#CBD5E1", transition: "all 0.15s",
+                      color: "#C8B89A", transition: "all 0.15s",
                     }}
                     onMouseEnter={e => { e.currentTarget.style.background = "#FEF2F2"; e.currentTarget.style.borderColor = "#FECACA"; e.currentTarget.style.color = "#EF4444"; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = "#FFF"; e.currentTarget.style.borderColor = "#E2E8F0"; e.currentTarget.style.color = "#CBD5E1"; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = "#FFFDF9"; e.currentTarget.style.borderColor = "#E8DCC8"; e.currentTarget.style.color = "#C8B89A"; }}
                   >
                     {isDeleting
                       ? <span style={{ width: 10, height: 10, border: "2px solid #CBD5E1", borderTopColor: "#EF4444", borderRadius: "50%", animation: "spin 0.7s linear infinite" }} />
@@ -3783,7 +3861,7 @@ function BlockedDates({ a, slug, toast }) {
       ))}
 
       {entries.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0 4px", color: "#94A3B8" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0 4px", color: "#8A7A6A" }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
           </svg>
