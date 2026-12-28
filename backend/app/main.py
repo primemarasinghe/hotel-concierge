@@ -3209,12 +3209,12 @@ def whatsapp_inbound(
     else:
         user_text = (payload.get("message") or payload.get("text") or "").strip()
 
-    # Image messages — treat as a receipt submission for bank-transfer bookings
+    # Image messages — could be a payment receipt or a random photo
     if message_type == "image":
         _wa_send(to_number, {"type": "text", "text": (
-            "📸 Thank you! We've received your payment receipt.\n\n"
-            "Our team will verify the payment and confirm your booking shortly. "
-            "You'll receive a confirmation message once it's approved. 🙏"
+            "📸 We've received your image.\n\n"
+            "If this is a *payment receipt*, our team will verify it and confirm your booking shortly.\n\n"
+            "For any questions, please type your message. 🙏"
         )})
         return {}
 
