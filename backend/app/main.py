@@ -695,14 +695,15 @@ def booking_confirm_payment(
         if wa_number:
             room_name = b.room_type.name if b.room_type else "your room"
             _wa_send(wa_number, {"type": "text", "text": (
+                f"💳 *Payment Successful!*\n"
                 f"✅ *Booking Confirmed!*\n\n"
-                f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
+                f"Dear {b.guest_name}, your payment has been received and your booking at *{prop.name}* is confirmed.\n\n"
                 f"📋 *Reference:* {b.reference}\n"
                 f"🏠 *Room:* {room_name}\n"
                 f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')}\n"
                 f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
                 f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
-                f"We look forward to welcoming you! 🌟"
+                f"A confirmation email has been sent to you. We look forward to welcoming you! 🌟"
             )})
     return {"ok": True, "reference": reference, "status": "confirmed"}
 
