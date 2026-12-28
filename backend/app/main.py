@@ -2951,38 +2951,42 @@ def _wa_deliver(to_number: str, reply: str, events: list) -> None:
         currency = data.get("currency", "LKR")
         _wa_send(to_number, {"type": "text", "text": reply})
         if rooms:
-            if len(rooms) <= 3:
-                _wa_send(to_number, {
-                    "type": "button",
-                    "text": "Tap to choose your room:",
-                    "buttons": [r["name"][:20] for r in rooms[:3]],
-                })
-            else:
-                _wa_send(to_number, {
-                    "type": "list",
-                    "text": "Choose your room:",
-                    "list_title": "Available Rooms",
-                    "items": [
-                        {"title": r["name"][:24],
-                         "description": f"{currency} {r['base_rate']:,}/night · up to {r['max_adults']} adults"}
-                        for r in rooms[:10]
-                    ],
-                })
+            # Always use list type — opens a full-screen picker, much cleaner than ↩ buttons
+            _wa_send(to_number, {
+                "type": "list",
+                "text": "Tap below to choose your room:",
+                "list_title": "Select a Room",
+                "items": [
+                    {"title": r["name"][:24],
+                     "description": f"{currency} {r['base_rate']:,}/night · up to {r['max_adults']} adults"}
+                    for r in rooms[:10]
+                ],
+            })
 
     elif "quote_result" in events_by_type:
         _wa_send(to_number, {"type": "text", "text": reply})
         _wa_send(to_number, {
-            "type": "button",
-            "text": "Shall I go ahead and confirm this booking?",
-            "buttons": ["✅ Confirm booking", "❌ Cancel"],
+            "type": "list",
+            "text": "Tap below to confirm or cancel:",
+            "list_title": "What would you like to do?",
+            "items": [
+                {"title": "✅ Confirm booking", "description": "Proceed with this reservation"},
+                {"title": "❌ Cancel",           "description": "Do not book, start over"},
+            ],
         })
 
     elif not events and ("adult" in reply.lower() or "how many" in reply.lower()):
         _wa_send(to_number, {"type": "text", "text": reply})
         _wa_send(to_number, {
-            "type": "button",
-            "text": "Number of adults staying:",
-            "buttons": ["1 adult", "2 adults", "3 or more"],
+            "type": "list",
+            "text": "Tap below to select:",
+            "list_title": "Number of Adults",
+            "items": [
+                {"title": "1 adult"},
+                {"title": "2 adults"},
+                {"title": "3 adults"},
+                {"title": "4 or more adults", "description": "We'll confirm capacity for you"},
+            ],
         })
 
     else:
