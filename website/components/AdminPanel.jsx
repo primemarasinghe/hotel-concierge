@@ -95,7 +95,7 @@ const ICONS = {
   pending:    "M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zM12 6v6l4 2",
 handoffs:   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 13.09a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.26 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9.37a16 16 0 0 0 6.72 6.72l1.73-1.73a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z",
 };
-function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blue", delay = 0 }) {
+function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blue", delay = 0, barPct }) {
   const clickable = !!onClick;
   const animated = useCountUp(value);
   return (
@@ -108,7 +108,7 @@ function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blu
       onKeyDown={clickable ? e => { if (e.key === "Enter" || e.key === " ") onClick(); } : undefined}
     >
       <div className="stat-card-deco" aria-hidden="true">
-        <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="92" height="92" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
           <path d={ICONS[iconKey]}/>
         </svg>
       </div>
@@ -119,6 +119,11 @@ function StatCard({ iconKey, value, label, action, onClick, urgent, color = "blu
       </div>
       <div className="stat-card-n">{animated}</div>
       <div className="stat-card-l">{label}</div>
+      {barPct !== undefined && (
+        <div className="stat-occ-bar-wrap">
+          <div className="stat-occ-bar" style={{ width: `${barPct}%` }} />
+        </div>
+      )}
       {action && value > 0 && (
         <div className="stat-card-action">{action} →</div>
       )}
@@ -310,28 +315,28 @@ function RevenueTrend({ months, currency }) {
 
 // ── Occupancy gauge (SVG circular) ────────────────────────────────────────────
 function OccGauge({ pct }) {
-  const r = 38, cx = 52, cy = 52;
+  const r = 50, cx = 64, cy = 64;
   const circ = 2 * Math.PI * r;
   const fill = circ * (pct / 100);
   return (
-    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(139,105,20,0.12)" strokeWidth="9"/>
+    <svg width="128" height="128" viewBox="0 0 128 128" aria-hidden="true">
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(139,105,20,0.10)" strokeWidth="10"/>
       <circle cx={cx} cy={cy} r={r} fill="none"
-        stroke="url(#occGrad)" strokeWidth="9"
+        stroke="url(#occGrad)" strokeWidth="10"
         strokeDasharray={`${fill} ${circ}`}
         strokeLinecap="round"
-        style={{ transform: "rotate(-90deg)", transformOrigin: "52px 52px", transition: "stroke-dasharray 1.2s cubic-bezier(0.4,0,0.2,1)" }}
+        style={{ transform: "rotate(-90deg)", transformOrigin: "64px 64px", transition: "stroke-dasharray 1.2s cubic-bezier(0.4,0,0.2,1)" }}
       />
       <defs>
         <linearGradient id="occGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#8B6914"/>
-          <stop offset="100%" stopColor="#D4A843"/>
+          <stop offset="100%" stopColor="#E8C45A"/>
         </linearGradient>
       </defs>
-      <text x={cx} y={cy - 4} textAnchor="middle" fill="#2D1F0A"
-        style={{ font: "800 1.4rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "-0.04em" }}>{pct}</text>
-      <text x={cx} y={cy + 14} textAnchor="middle" fill="#8A7A6A"
-        style={{ font: "500 0.6rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "0.08em", textTransform: "uppercase" }}>% occ</text>
+      <text x={cx} y={cy - 5} textAnchor="middle" fill="#2D1F0A"
+        style={{ font: "800 1.9rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "-0.04em" }}>{pct}</text>
+      <text x={cx} y={cy + 16} textAnchor="middle" fill="#8A7A6A"
+        style={{ font: "600 0.62rem/1 'Plus Jakarta Sans', sans-serif", letterSpacing: "0.1em", textTransform: "uppercase" }}>% occ</text>
     </svg>
   );
 }
@@ -386,9 +391,10 @@ function Overview({ a, slug, goTo }) {
 
       {/* ── 3 stat cards ── */}
       <div className="ov-glance-3">
-        <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today"   delay={0}/>
-        <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today"  delay={120}/>
-        <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight"  delay={240}/>
+        <StatCard color="blue"   iconKey="arrivals"   value={s.arrivals_today}  label="Arriving today"   delay={0}   action="View bookings" onClick={() => goTo("bookings")}/>
+        <StatCard color="violet" iconKey="departures" value={s.departures_today} label="Departing today"  delay={100} action="View bookings" onClick={() => goTo("bookings")}/>
+        <StatCard color="green"  iconKey="inhouse"    value={s.in_house}         label="Staying tonight"  delay={200} action="View bookings" onClick={() => goTo("bookings")}
+          barPct={totalUnits > 0 ? Math.round((s.in_house / totalUnits) * 100) : undefined}/>
       </div>
 
       {/* ── Needs attention compact banner ── */}
@@ -1401,6 +1407,7 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
   const [list,   setList]   = useState(null);
   const [sel,    setSel]    = useState(null);
   const [detail, setDetail] = useState(null);
+  const [filter, setFilter] = useState("all");
 
   const load = useCallback(() => a.conversations(slug).then(setList), [a, slug]);
   useEffect(() => { load(); }, [load]);
@@ -1416,11 +1423,12 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
     return () => document.removeEventListener("keydown", handler);
   }, [sel]);
 
-  const bookings = (list || []).filter(c => !!c.booking_reference);
-  const today    = new Date().toDateString();
-  const todayCount = bookings.filter(c => new Date(c.last_at).toDateString() === today).length;
-  const weekAgo    = Date.now() - 7 * 86400000;
-  const weekCount  = bookings.filter(c => new Date(c.last_at) >= weekAgo).length;
+  const all       = list || [];
+  const booked    = all.filter(c => !!c.booking_reference);
+  const attention = all.filter(c => c.handoff_requested);
+  const filtered  = filter === "booked" ? booked
+                  : filter === "attention" ? attention
+                  : all;
 
   if (!list) return <div className="adm-loading">Loading…</div>;
 
@@ -1430,35 +1438,53 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
       {/* ── Stats strip ── */}
       <div className="cv-stats">
         <div className="cv-stat">
-          <div className="cv-stat-icon" style={{ background: "#EFF6FF", color: "#1D4ED8" }}>
+          <div className="cv-stat-icon" style={{ background: "#F5EDD9", color: "#8B6914" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </div>
-          <div><p className="cv-stat-value">{bookings.length}</p><p className="cv-stat-label">Total bookings via chat</p></div>
+          <div><p className="cv-stat-value">{all.length}</p><p className="cv-stat-label">Total conversations</p></div>
         </div>
         <div className="cv-stat">
-          <div className="cv-stat-icon" style={{ background: "#F0FDF4", color: "#15803D" }}>
+          <div className="cv-stat-icon" style={{ background: "#D1FAE5", color: "#065F46" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
           </div>
-          <div><p className="cv-stat-value">{todayCount}</p><p className="cv-stat-label">Today</p></div>
+          <div><p className="cv-stat-value">{booked.length}</p><p className="cv-stat-label">Bookings via chat</p></div>
         </div>
         <div className="cv-stat">
-          <div className="cv-stat-icon" style={{ background: "#FDF4FF", color: "#7E22CE" }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <div className="cv-stat-icon" style={{ background: "#FEF3C7", color: "#92400E" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
           </div>
-          <div><p className="cv-stat-value">{weekCount}</p><p className="cv-stat-label">This week</p></div>
+          <div><p className="cv-stat-value">{attention.length}</p><p className="cv-stat-label">Needs attention</p></div>
         </div>
       </div>
 
-      {/* ── Bookings list ── */}
-      {bookings.length === 0 ? (
+      {/* ── Filter tabs ── */}
+      <div className="cv-filter-tabs">
+        {[["all", "All", all.length], ["booked", "Booked", booked.length], ["attention", "Needs Attention", attention.length]].map(([key, label, count]) => (
+          <button key={key} className={`cv-filter-tab${filter === key ? " cv-filter-tab--active" : ""}`} onClick={() => setFilter(key)}>
+            {label}
+            <span className="cv-filter-count">{count}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* ── Conversations list ── */}
+      {filtered.length === 0 ? (
         <div className="cv-empty">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <p>No bookings made via chat yet.</p>
-          <small>When guests book through the AI concierge, those conversations will appear here.</small>
+          <div style={{ width: 52, height: 52, borderRadius: "50%", background: "#F5EDD9", border: "1px solid #E8DCC8", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <p>{filter === "all" ? "No conversations yet." : filter === "booked" ? "No booked conversations." : "No conversations needing attention."}</p>
+          <small>
+            {filter === "all"
+              ? "Guest chats with the AI concierge will appear here."
+              : filter === "booked"
+              ? "Conversations that resulted in a booking will appear here."
+              : "Conversations where a guest requested staff help will appear here."}
+          </small>
         </div>
       ) : (
         <div className="cv-list">
-          {bookings.map(c => {
+          {filtered.map(c => {
             const color = cvAvatarColor(c.guest_email);
             return (
               <div key={c.id} className="cv-row" onClick={() => setSel(c.id)} role="button" tabIndex={0}
@@ -1472,10 +1498,23 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
                     <span className="cv-row-time">{cvTimeAgo(c.last_at)}</span>
                   </div>
                   <div className="cv-row-middle">
-                    <span className="cv-badge cv-badge-booking">
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-                      {c.booking_reference}
-                    </span>
+                    {c.handoff_requested && (
+                      <span className="cv-badge cv-badge-attention">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+                        Needs attention
+                      </span>
+                    )}
+                    {c.booking_reference ? (
+                      <span className="cv-badge cv-badge-booking">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                        {c.booking_reference}
+                      </span>
+                    ) : !c.handoff_requested && (
+                      <span className="cv-badge cv-badge-exploring">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        Exploring
+                      </span>
+                    )}
                     <span className="cv-row-meta-pill">{c.messages} msgs</span>
                     <span className="cv-row-meta-pill">{cvDuration(c.started_at, c.last_at)} chat</span>
                   </div>
@@ -1519,6 +1558,17 @@ function Conversations({ a, slug, onChange, onViewBooking }) {
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
                     </button>
                   </div>
+
+                  {/* Handoff / attention bar */}
+                  {detail.handoff_requested && (
+                    <div className="cv-attention-bar">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+                      <span style={{ flex: 1 }}>Guest requested staff assistance{detail.handoff_reason ? ` — ${detail.handoff_reason}` : ""}</span>
+                      <button className="adm-btn adm-btn-ghost-sm" onClick={async () => { await a.resolve(slug, detail.id); load(); setSel(null); onChange?.(); }}>
+                        Mark resolved
+                      </button>
+                    </div>
+                  )}
 
                   {/* Booking bar */}
                   {detail.booking_reference && (
@@ -1650,7 +1700,7 @@ function CalendarView({ a, slug }) {
     { level: "mid",     label: "Mid",     color: "#FDE68A" },
     { level: "high",    label: "High",    color: "#FED7AA" },
     { level: "full",    label: "Full",    color: "#FECACA" },
-    { level: "blocked", label: "Blocked", color: "#FCA5A5", stripe: true },
+    { level: "blocked", label: "Blocked", color: "#FEF0E6", stripe: true },
   ];
 
   return (
@@ -1720,7 +1770,7 @@ function CalendarView({ a, slug }) {
               <span key={level} className="cal-legend-item">
                 <span className="cal-legend-swatch" style={{
                   background: stripe
-                    ? `repeating-linear-gradient(45deg, #ef4444 0, #ef4444 3px, ${color} 3px, ${color} 8px)`
+                    ? `repeating-linear-gradient(45deg, #C4723A 0, #C4723A 3px, ${color} 3px, ${color} 8px)`
                     : color
                 }} />
                 {label}
@@ -1733,6 +1783,18 @@ function CalendarView({ a, slug }) {
         <div className="cal-panel-right">
           {!selDay ? (
             <div className="cal-overview">
+
+              {/* Month overview header */}
+              <div className="cal-ov-header">
+                <div>
+                  <span className="cal-ov-header-label">Month at a Glance</span>
+                  <h4 className="cal-ov-header-month">{MONTH_NAMES[month - 1]} {year}</h4>
+                </div>
+                <div className="cal-ov-header-occ">
+                  <span className="cal-ov-header-occ-num">{avgOcc}%</span>
+                  <span className="cal-ov-header-occ-lbl">avg occupancy</span>
+                </div>
+              </div>
 
               {/* Month stats row */}
               <div className="cal-ov-stats">
@@ -1828,12 +1890,12 @@ function CalendarView({ a, slug }) {
                 {/* Occupancy meter */}
                 {(() => {
                   const fillColor = selOccPct >= 100
-                    ? "linear-gradient(90deg,#FCA5A5,#EF4444)"
+                    ? "linear-gradient(90deg,#E89080,#9B3A28)"
                     : selOccPct >= 80
-                    ? "linear-gradient(90deg,#FDBA74,#F97316)"
+                    ? "linear-gradient(90deg,#E8B07A,#C4723A)"
                     : selOccPct >= 50
-                    ? "linear-gradient(90deg,#FCD34D,#D97706)"
-                    : "linear-gradient(90deg,#6EE7B7,#10B981)";
+                    ? "linear-gradient(90deg,#E8C97A,#D4A843)"
+                    : "linear-gradient(90deg,#8FC9A0,#4B7A5A)";
                   return (
                     <div className="cal-occ-meter">
                       <div className={`cal-occ-meter-pct${selOccPct >= 100 ? " cal-occ-pct-full" : selOccPct >= 80 ? " cal-occ-pct-high" : ""}`}>
@@ -3873,17 +3935,115 @@ function BlockedDates({ a, slug, toast }) {
 }
 
 
+function NotificationsPage({ notifs, onViewBooking, currency: cur }) {
+  const STATUS = {
+    confirmed: { bg: "#D1FAE5", color: "#065F46", dot: "#10B981", label: "Confirmed" },
+    pending:   { bg: "#FEF3C7", color: "#92400E", dot: "#F59E0B", label: "Pending" },
+    cancelled: { bg: "#FEE2E2", color: "#991B1B", dot: "#EF4444", label: "Cancelled" },
+  };
+  const confirmed = notifs.filter(n => n.status === "confirmed").length;
+  const pending   = notifs.filter(n => n.status === "pending").length;
+
+  return (
+    <div>
+      <div className="adm-section-head" style={{ marginBottom: 24 }}>
+        <div>
+          <h2 className="adm-section-title" style={{ margin: 0 }}>Notifications</h2>
+          <p className="adm-section-sub" style={{ marginTop: 4 }}>Recent booking activity — last 48 hours</p>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 24 }}>
+        {[
+          { label: "Recent bookings", value: notifs.length, icon: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z", bg: "#F5EDD9", color: "#8B6914" },
+          { label: "Confirmed",       value: confirmed,     icon: "M20 6L9 17l-5-5",  bg: "#D1FAE5", color: "#065F46" },
+          { label: "Pending",         value: pending,       icon: "M12 8v4l3 3M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z", bg: "#FEF3C7", color: "#92400E" },
+        ].map(s => (
+          <div key={s.label} style={{ background: "#FFFDF9", border: "1px solid #E8DCC8", borderRadius: 14, padding: "16px 18px", display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: s.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={s.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={s.icon}/></svg>
+            </div>
+            <div>
+              <p style={{ fontSize: "1.6rem", fontWeight: 800, color: "#2D1F0A", margin: 0, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{s.value}</p>
+              <p style={{ fontSize: "0.75rem", color: "#8A7A6A", margin: "3px 0 0" }}>{s.label}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* List */}
+      {notifs.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "64px 24px", background: "linear-gradient(135deg,#FFFDF9,#FBF5E8)", borderRadius: 16, border: "1.5px dashed #D4A843" }}>
+          <div style={{ width: 56, height: 56, borderRadius: "50%", background: "linear-gradient(135deg,#F5EDD9,#EDE0C4)", border: "1px solid #E8DCC8", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8B6914" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9zM13.73 21a2 2 0 0 1-3.46 0z"/></svg>
+          </div>
+          <p style={{ fontSize: "0.98rem", fontWeight: 700, color: "#2D1F0A", margin: "0 0 6px" }}>No recent activity</p>
+          <p style={{ fontSize: "0.84rem", color: "#8A7A6A", margin: 0 }}>New bookings from the last 48 hours will appear here.</p>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {notifs.map(n => {
+            const st = STATUS[n.status] || STATUS.pending;
+            return (
+              <div
+                key={n.reference}
+                onClick={() => onViewBooking(n.reference)}
+                role="button" tabIndex={0}
+                onKeyDown={e => e.key === "Enter" && onViewBooking(n.reference)}
+                style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", background: "#FFFDF9", border: "1px solid #E8DCC8", borderRadius: 14, cursor: "pointer", transition: "box-shadow 0.15s, background 0.15s" }}
+                onMouseEnter={e => { e.currentTarget.style.boxShadow = "0 4px 16px rgba(45,31,10,0.09)"; e.currentTarget.style.background = "#FBF5E8"; }}
+                onMouseLeave={e => { e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.background = "#FFFDF9"; }}
+              >
+                {/* Avatar */}
+                <div style={{ width: 42, height: 42, borderRadius: "50%", background: "linear-gradient(135deg,#F5EDD9,#EDE0C4)", border: "1px solid #E8DCC8", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontWeight: 700, fontSize: "1rem", color: "#8B6914" }}>
+                  {(n.guest_name || "?").charAt(0).toUpperCase()}
+                </div>
+                {/* Info */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontWeight: 600, fontSize: "0.9rem", color: "#2D1F0A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.guest_name}</span>
+                    <span style={{ fontSize: "0.68rem", fontWeight: 700, color: "#8B6914", fontFamily: "ui-monospace,monospace", background: "#F5EDD9", border: "1px solid #E8DCC8", borderRadius: 6, padding: "1px 7px", flexShrink: 0 }}>{n.reference}</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "0.78rem", color: "#8A7A6A" }}>{n.room}</span>
+                    <span style={{ color: "#D4C4B0", fontSize: "0.65rem" }}>·</span>
+                    <span style={{ fontSize: "0.78rem", color: "#8A7A6A" }}>Check-in {new Date(n.check_in + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+                  </div>
+                </div>
+                {/* Right side */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "0.7rem", fontWeight: 700, padding: "3px 10px", borderRadius: 20, background: st.bg, color: st.color, border: `1px solid ${st.dot}44` }}>
+                    <span style={{ width: 5, height: 5, borderRadius: "50%", background: st.dot }} />
+                    {st.label}
+                  </span>
+                  <span style={{ fontSize: "0.78rem", color: "#8A7A6A" }}>{cvTimeAgo(n.created_at)}</span>
+                </div>
+                {/* Chevron */}
+                <div style={{ color: "#D4C4B0", flexShrink: 0 }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const NAV_GROUPS = [
   { label: "Operations", items: [
-    ["overview",      "Today",         "M3 22V10l9-7 9 7v12M9 22v-7h6v7"],
-    ["bookings",      "Bookings",      "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"],
-    ["conversations", "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
-    ["analytics",     "Analytics",     "M18 20V10M12 20V4M6 20v-6"],
+    ["overview",       "Today",         "M3 22V10l9-7 9 7v12M9 22v-7h6v7"],
+    ["bookings",       "Bookings",      "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"],
+    ["conversations",  "Conversations", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+    ["notifications",  "Notifications", "M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9zM13.73 21a2 2 0 0 1-3.46 0z"],
+    ["analytics",      "Analytics",     "M18 20V10M12 20V4M6 20v-6"],
   ]},
   { label: "Content", items: [
-    ["rooms",         "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
-    ["blocked",       "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
-    ["kb",            "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
+    ["rooms",          "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
+    ["blocked",        "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
+    ["kb",             "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
   ]},
 ];
 
@@ -4001,7 +4161,10 @@ setLastRefresh(Date.now());
               <path d="M3 22V10l9-7 9 7v12M9 22v-7h6v7"/>
             </svg>
           </div>
-          <span className="adm-brand-name">Concierge</span>
+          <div>
+            <span className="adm-brand-name">Concierge</span>
+            <span className="adm-brand-sub">Admin Panel</span>
+          </div>
         </div>
 
         {/* Property */}
@@ -4013,6 +4176,7 @@ setLastRefresh(Date.now());
             <div className="adm-prop-name">{current?.name || SLUG}</div>
             {current?.location && <span className="adm-sidebar-location">{current.location}</span>}
           </div>
+          <span className="adm-prop-live-dot" title="Active"/>
         </div>
 
         {/* Navigation */}
@@ -4024,79 +4188,27 @@ setLastRefresh(Date.now());
                 <button
                   key={id}
                   className={`adm-nav-item${tab === id ? " adm-nav-active" : ""}`}
-                  onClick={() => setTab(id)}
+                  onClick={() => {
+                    setTab(id);
+                    if (id === "notifications") {
+                      localStorage.setItem(`notif_seen_${slug}`, new Date().toISOString());
+                      setUnread(0);
+                    }
+                  }}
                   aria-current={tab === id ? "page" : undefined}
                 >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d={iconPath}/>
-                  </svg>
-                  <span>{label}</span>
-                  {id === "bookings"      && pending  > 0 && <span className="badge badge-amber">{pending}</span>}
+                  <span className="adm-nav-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={iconPath}/>
+                    </svg>
+                  </span>
+                  <span className="adm-nav-label">{label}</span>
+                  {id === "bookings"       && pending  > 0 && <span className="badge badge-amber">{pending}</span>}
                   {id === "conversations" && handoffs > 0 && <span className="badge">{handoffs}</span>}
+                  {id === "notifications" && unread   > 0 && <span className="badge" style={{ background: "#EF4444" }}>{unread > 9 ? "9+" : unread}</span>}
                 </button>
               ))}
 
-              {/* Notifications — injected after Operations items */}
-              {group.label === "Operations" && (
-                <>
-                  <button
-                    className={`adm-nav-item${notifsOpen ? " adm-nav-active" : ""}`}
-                    onClick={() => {
-                      const opening = !notifsOpen;
-                      setNotifsOpen(opening);
-                      if (opening) {
-                        localStorage.setItem(`notif_seen_${slug}`, new Date().toISOString());
-                        setUnread(0);
-                      }
-                    }}
-                    aria-expanded={notifsOpen}
-                  >
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-                      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-                    </svg>
-                    <span>Notifications</span>
-                    {unread > 0 && <span className="badge" style={{ background: '#EF4444' }}>{unread > 9 ? '9+' : unread}</span>}
-                  </button>
-
-                  {notifsOpen && (
-                    <div className="adm-notif-panel">
-                      <div className="adm-notif-panel-hd">
-                        <span>Recent Bookings</span>
-                        <span className="adm-notif-panel-sub">last 48 hrs</span>
-                      </div>
-                      {notifs.length === 0 ? (
-                        <div className="adm-notif-empty">No bookings in the last 48 hours.</div>
-                      ) : (
-                        <div className="adm-notif-list">
-                          {notifs.map(n => {
-                            const statusColor = n.status === 'confirmed' ? '#4ADE80' : n.status === 'cancelled' ? '#F87171' : '#FCD34D';
-                            return (
-                              <button
-                                key={n.reference}
-                                className="adm-notif-item"
-                                onClick={() => { setBookingJump(n.reference); setTab("bookings"); setNotifsOpen(false); }}
-                              >
-                                <div className="adm-notif-item-top">
-                                  <span className="adm-notif-guest">{n.guest_name}</span>
-                                  <span className="adm-notif-ref">{n.reference}</span>
-                                </div>
-                                <div className="adm-notif-item-bot">
-                                  <span className="adm-notif-room">{n.room}</span>
-                                  <span className="adm-notif-dot-sep">·</span>
-                                  <span style={{ color: statusColor, fontSize: '0.7rem', fontWeight: 600, textTransform: 'capitalize' }}>{n.status}</span>
-                                  <span className="adm-notif-dot-sep">·</span>
-                                  <span className="adm-notif-time">{timeSince(new Date(n.created_at).getTime())}</span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
             </div>
           ))}
         </nav>
@@ -4165,6 +4277,7 @@ setLastRefresh(Date.now());
           {slug && tab === "kb"            && <KnowledgeBase    a={a} slug={slug} toast={toast}/>}
           {slug && tab === "rooms"         && <Rooms            a={a} slug={slug} toast={toast} currency={currency}/>}
           {slug && tab === "blocked"       && <BlockedDates     a={a} slug={slug} toast={toast}/>}
+          {slug && tab === "notifications" && <NotificationsPage notifs={notifs} currency={currency} onViewBooking={ref => { setBookingJump(ref); setTab("bookings"); }}/>}
           {slug && tab === "analytics"     && <Analytics        a={a} slug={slug}/>}
         </main>
       </div>
