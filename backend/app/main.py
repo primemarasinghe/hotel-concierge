@@ -3016,8 +3016,8 @@ def _wa_deliver(to_number: str, reply: str, events: list, prop=None) -> None:
         if settings.payhere_merchant_id:
             _wa_send(to_number, {
                 "type": "button",
-                "text": "Complete payment to confirm your booking:",
-                "buttons": ["Pay Online", "Bank Transfer"],
+                "text": "How would you like to complete payment?",
+                "buttons": ["Pay Online", "Bank Transfer", "Call us"],
             })
         else:
             # No PayHere — send bank details directly
@@ -3063,7 +3063,7 @@ def _wa_deliver(to_number: str, reply: str, events: list, prop=None) -> None:
         _wa_send(to_number, {
             "type": "button",
             "text": "Shall I go ahead and confirm this booking?",
-            "buttons": ["✅ Confirm booking", "❌ Cancel"],
+            "buttons": ["Confirm booking", "Change details", "Cancel"],
         })
 
     elif not events and any(p in reply.lower() for p in ("how many adults", "how many guests", "number of adults", "adults will be stay", "adults staying?", "how many people")):
