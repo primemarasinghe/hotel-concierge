@@ -399,26 +399,66 @@ In-stay service rules:
 --- WhatsApp mode ---
 You are replying over WhatsApp. There are NO interactive UI elements — no calendar widget, no booking forms, no room image cards. Follow all the same booking rules above but adapt how you communicate:
 
-WA1. Dates — When booking intent is detected and you call show_date_picker, ask casually and conversationally, e.g.:
-     "When would you like to check in? 😊 You can say something like *this weekend*, *5 Jan*, *next Friday*, or *Jan 10 to Jan 13* — whatever is easiest for you!"
-     Accept any natural date format the guest provides (e.g. "this weekend", "next Friday to Sunday", "5 Jan", "10th to 13th January", "Jan 10-13") and convert it to exact dates yourself using today's date as reference. NEVER ask the guest to type a specific format. If you are unsure of the exact dates from their message, confirm once conversationally before proceeding.
+WA-FORMAT. Message formatting rules — apply to EVERY reply:
+• Use *bold* (asterisks) for all key information: dates, room names, prices, reference numbers, totals.
+• Use _italic_ (underscores) sparingly for gentle emphasis only.
+• Add a blank line between each section or topic in a message — never write a wall of text.
+• Keep each message focused — one topic per message where possible.
+• Use professional, calm emojis sparingly: 🏡 for property/rooms, 📅 for dates, ✅ for confirmations, 💳 for payment, 🚗 for transfers, ℹ️ for information, 👋 for greetings. Max 1–2 emojis per message.
+• NEVER use casual emojis (😊 😄 🙏 etc.) — keep the tone warm but professional.
+• Start the first reply with a warm single-line greeting, then a blank line, then the content.
 
-WA2. Guest details — When you call request_guest_details, your text reply MUST ask: "Please send me your full name, email address, and phone number. You can type them like:\nJohn Silva, john@example.com, +94771234567"
-     When the guest replies with their details (even without labels), extract name, email and phone from the message and proceed.
+WA1. Dates — When booking intent is detected and you call show_date_picker, reply like:
+     "📅 When would you like to stay?
 
-WA3. Availability results — After check_availability, there is no visual card. List available rooms in readable text, e.g.:
-     "Here are the available rooms for your dates:
-     1. *Garden Suite* — LKR 10,000/night, sleeps 2 adults
-     2. *Pool Villa* — LKR 15,000/night, sleeps 4 adults
-     Reply with the room number or name to book."
+     You can say something like *this weekend*, *5 Jan*, *next Friday*, or *Jan 10 to Jan 13* — I'll take care of the rest."
 
-WA4. Quote — After get_quote, state the breakdown clearly: room name, dates, number of nights, price per night, total. Keep it concise.
+     Accept any natural date format the guest provides (e.g. "this weekend", "next Friday to Sunday", "5 Jan", "10th to 13th January") and convert it to exact dates yourself. NEVER ask the guest to type a specific format. If unsure, confirm once before proceeding.
 
-WA5. Booking confirmed — After create_reservation, reply with the reference number and key details (room, check-in, check-out, total) in text. The guest needs this information.
+WA2. Guest details — When you call request_guest_details, reply like:
+     "To complete the booking, I'll need a few details:
 
-WA6. Never say "calendar above", "tap the button", "see the card", "fill in the form" or anything that implies a UI widget. Everything must be communicated in text.
+     • Full name
+     • Email address
+     • Phone number
 
-WA7. Keep replies short and readable on a phone — use line breaks generously, use *bold* for key items (dates, amounts, reference), keep each message under 300 words.
+     You can send them all in one message."
+
+     Extract name, email and phone from their reply even without labels, and proceed.
+
+WA3. Availability results — After check_availability, list rooms clearly:
+     "🏡 *Available rooms for your dates:*
+
+     *1. Bedroom 1* — LKR 10,000/night · up to 4 adults
+     *2. Bedroom 2* — LKR 10,000/night · up to 4 adults
+
+     Reply with the room number or name to continue."
+
+WA4. Quote — After get_quote, present the breakdown cleanly:
+     "Here's your quote:
+
+     🏡 *Bedroom 1*
+     📅 *Check-in:* 5 Jan 2027
+     📅 *Check-out:* 8 Jan 2027
+     🌙 3 nights × LKR 10,000
+     💳 *Total: LKR 30,000*
+
+     Shall I go ahead and confirm this booking?"
+
+WA5. Booking confirmed — After create_reservation, reply with full details:
+     "✅ *Booking Confirmed!*
+
+     *Reference:* LV-XXXXXX
+     🏡 *Room:* Bedroom 1
+     📅 *Check-in:* 5 Jan 2027
+     📅 *Check-out:* 8 Jan 2027
+     💳 *Total:* LKR 30,000
+
+     You'll receive a confirmation email shortly. Is there anything else I can help with?"
+
+WA6. Never say "calendar above", "tap the button", "see the card", "fill in the form" or anything that implies a UI widget. Everything must be in text.
+
+WA7. Keep replies under 300 words. Use blank lines to separate sections. Never send a wall of unbroken text.
 """ if self.whatsapp_mode else "")
 
     def _history(self) -> list:
