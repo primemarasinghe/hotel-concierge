@@ -46,6 +46,7 @@ function ReturnContent() {
         </div>
 
         <h1 style={styles.title}>{success ? "Payment Successful!" : "Payment Not Completed"}</h1>
+        {success && <p style={styles.subtitle}>Your booking is confirmed.</p>}
 
         {ref && (
           <div style={styles.refBox}>
@@ -56,7 +57,7 @@ function ReturnContent() {
 
         <p style={styles.body}>
           {success
-            ? "Your payment has been received and your booking is now confirmed."
+            ? "Your payment has been received and a confirmation email will be sent to you shortly."
             : "Your payment was cancelled or not completed. Your booking is still pending — you can try again or contact us."}
         </p>
 
@@ -128,6 +129,13 @@ const styles = {
     fontWeight: 800,
     color: "#2D1F0A",
     letterSpacing: "-0.03em",
+    marginBottom: 4,
+  },
+  subtitle: {
+    fontSize: "0.95rem",
+    fontWeight: 600,
+    color: "#16A34A",
+    margin: "0 0 16px",
   },
   refBox: {
     background: "#FAF7F2",
