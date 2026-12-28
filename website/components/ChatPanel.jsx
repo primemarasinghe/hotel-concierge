@@ -32,11 +32,13 @@ function fmtTs(ts) {
 
 export function RichText({ text }) {
   const inline = (s, key) =>
-    s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong>
-        : part
-    );
+    s.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g).map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**"))
+        return <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong>;
+      if (part.startsWith("*") && part.endsWith("*"))
+        return <strong key={`${key}-${i}`}>{part.slice(1, -1)}</strong>;
+      return part;
+    });
   const blocks = [];
   let list = null;
   text.split("\n").forEach((raw, i) => {
