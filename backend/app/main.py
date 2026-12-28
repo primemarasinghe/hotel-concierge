@@ -2978,7 +2978,7 @@ def _wa_deliver(to_number: str, reply: str, events: list) -> None:
             "buttons": ["✅ Confirm booking", "❌ Cancel"],
         })
 
-    elif not events and ("adult" in reply.lower() or "how many" in reply.lower()):
+    elif not events and any(p in reply.lower() for p in ("how many adults", "how many guests", "number of adults", "adults will be stay", "adults staying?", "how many people")):
         _wa_send(to_number, {"type": "text", "text": reply})
         _wa_send(to_number, {
             "type": "button",
