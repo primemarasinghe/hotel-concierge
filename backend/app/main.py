@@ -3028,8 +3028,17 @@ def _wa_deliver(to_number: str, reply: str, events: list, prop=None) -> None:
         data  = events_by_type["availability_results"]["data"]
         rooms = data.get("rooms", [])
         currency = data.get("currency", "LKR")
-        # Only send the first line of the reply — strip any room listings the LLM added
-        intro = reply.split("\n")[0].strip() or "🏡 Available rooms for your dates:"
+        nights   = data.get("nights", 1)
+        # Build intro with room details (name + price)
+        if rooms:
+            lines = ["🏡 *Available rooms for your dates:*", ""]
+            for r in rooms:
+                rate = r.get("avg_per_night") or r.get("total", 0)
+                lines.append(f"🛏️ *{r['name']}* — {currency} {rate:,.0f}/night")
+            lines += ["", "Tap below to choose your room:"]
+            intro = "\n".join(lines)
+        else:
+            intro = reply.split("\n")[0].strip() or "🏡 Available rooms for your dates:"
         _wa_send(to_number, {"type": "text", "text": intro})
         if rooms:
             if len(rooms) <= 3:
