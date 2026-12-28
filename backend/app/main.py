@@ -728,9 +728,13 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                 background_tasks.add_task(em.booking_confirmed, bd, pd, b.payment_id or "")  # guest
                 background_tasks.add_task(em.staff_booking_confirmed, bd, pd)                # admin
                 # WhatsApp confirmation for WA-originated bookings
-                if b.source == "whatsapp" and b.phone:
+                wa_number = None
+                if b.source == "whatsapp":
+                    sid = b.session_id or ""
+                    wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+                if wa_number:
                     room_name = b.room_type.name if b.room_type else "your room"
-                    _wa_send(b.phone, {"type": "text", "text": (
+                    _wa_send(wa_number, {"type": "text", "text": (
                         f"✅ *Booking Confirmed!*\n\n"
                         f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
                         f"📋 *Reference:* {b.reference}\n"
@@ -3151,7 +3155,10 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                     # Mark the booking as whatsapp-originated so IPN can send WA confirmation
                     if b.source != "whatsapp":
                         b.source = "whatsapp"
-                        db.commit()
+                    # Store the WA sender number (international format from gateway)
+                    # so IPN can send the confirmation to the right number
+                    b.session_id = f"wa:{to_number}"
+                    db.commit()
                     if not settings.payhere_merchant_id:
                         bd = _booking_email_data(b)
                         try:
