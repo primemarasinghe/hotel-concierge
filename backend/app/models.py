@@ -172,6 +172,7 @@ class Conversation(Base):
     handoff_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     handoff_reason: Mapped[str] = mapped_column(Text, default="")
     booking_reference: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="chat")  # chat | whatsapp
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

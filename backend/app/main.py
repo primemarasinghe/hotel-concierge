@@ -1200,6 +1200,7 @@ def admin_conversations(prop: Property = Depends(get_property), db: Session = De
         last = c.messages[-1] if c.messages else None
         out.append({"id": c.id, "handoff_requested": c.handoff_requested, "handoff_reason": c.handoff_reason,
                     "booking_reference": c.booking_reference, "guest_email": c.guest_email,
+                    "source": getattr(c, "source", "chat"),
                     "messages": len(c.messages), "started_at": c.started_at.isoformat(),
                     "last_at": c.last_at.isoformat(),
                     "preview": (last.content.replace("**", "")[:120] if last else "")})
@@ -2968,12 +2969,22 @@ def whatsapp_inbound(
 
     # conversation_key is stable per project + customer — use it as the session ID.
     # Prefix with "wa:" to keep it separate from web widget sessions.
+    # A new conversation is started after 2 hours of inactivity.
     conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
-    session_id = f"wa:{conv_key}"[:64]
+    base_id = f"wa:{conv_key}"[:60]
 
-    conv = db.get(Conversation, session_id)
-    if not conv:
-        conv = Conversation(id=session_id, property_id=prop.id)
+    conv = db.get(Conversation, base_id)
+    session_gap = timedelta(hours=2)
+    now_utc = datetime.now(timezone.utc)
+    if conv and (now_utc - conv.last_at.replace(tzinfo=timezone.utc if conv.last_at.tzinfo is None else conv.last_at.tzinfo)) > session_gap:
+        # Previous session expired — start a fresh conversation with a timestamped ID
+        ts = str(int(now_utc.timestamp()))
+        new_id = f"{base_id}:{ts}"[:64]
+        conv = Conversation(id=new_id, property_id=prop.id, source="whatsapp")
+        db.add(conv)
+        db.commit()
+    elif not conv:
+        conv = Conversation(id=base_id, property_id=prop.id, source="whatsapp")
         db.add(conv)
         db.commit()
 
