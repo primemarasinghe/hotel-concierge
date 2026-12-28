@@ -727,6 +727,19 @@ async def payhere_notify(request: Request, background_tasks: BackgroundTasks, db
                 pd = _prop_email_data(prop)
                 background_tasks.add_task(em.booking_confirmed, bd, pd, b.payment_id or "")  # guest
                 background_tasks.add_task(em.staff_booking_confirmed, bd, pd)                # admin
+                # WhatsApp confirmation for WA-originated bookings
+                if b.source == "whatsapp" and b.phone:
+                    room_name = b.room_type.name if b.room_type else "your room"
+                    _wa_send_proactive(b.phone, (
+                        f"✅ *Booking Confirmed!*\n\n"
+                        f"Dear {b.guest_name}, your booking at *{prop.name}* is now confirmed.\n\n"
+                        f"📋 *Reference:* {b.reference}\n"
+                        f"🏠 *Room:* {room_name}\n"
+                        f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')}\n"
+                        f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')}\n"
+                        f"💰 *Total Paid:* {b.currency} {b.total_amount:,.0f}\n\n"
+                        f"We look forward to welcoming you! 🌟"
+                    ))
 
     return Response(content="OK", status_code=200)
 
@@ -2941,11 +2954,77 @@ def _wa_send(to_number: str, body: dict) -> None:
         print(f"[WA send] error: {exc}")
 
 
-def _wa_deliver(to_number: str, reply: str, events: list) -> None:
+def _wa_find_pending_booking_ref(db, conv_id: str):
+    """Return the reference of the most recent pending booking from this conversation."""
+    msgs = db.scalars(
+        select(Message)
+        .where(Message.conversation_id == conv_id)
+        .order_by(Message.created_at.desc())
+        .limit(20)
+    ).all()
+    for msg in msgs:
+        evs = msg.events if isinstance(msg.events, list) else []
+        for ev in evs:
+            if ev.get("type") == "booking_created":
+                ref = ev["data"]["reference"]
+                b = db.scalar(select(Booking).where(
+                    Booking.reference == ref,
+                    Booking.status == "pending",
+                ))
+                if b:
+                    return ref
+    return None
+
+
+def _wa_bank_transfer_msg(prop: "Property", ref: str | None = None) -> str:
+    """Build a bank transfer details WhatsApp message."""
+    contact = prop.contact or {}
+    bt      = contact.get("bank_transfer", {})
+    bank         = bt.get("bank")           or "Bank of Ceylon"
+    branch       = bt.get("branch")         or "Colombo Main"
+    account_name = bt.get("account_name")   or "Leisureville Holdings (Pvt) Ltd"
+    account_no   = bt.get("account_number") or "0012345678"
+    lines = ["🏦 *Bank Transfer Details*", ""]
+    if ref:
+        lines += [f"📋 *Booking:* {ref}", ""]
+    lines += [
+        "Please transfer the full amount to:",
+        "",
+        f"🏦 *Bank:* {bank}",
+        f"🔖 *Branch:* {branch}",
+        f"👤 *Account Name:* {account_name}",
+        f"🔢 *Account No:* {account_no}",
+    ]
+    if bt.get("swift"):
+        lines.append(f"🌐 *SWIFT:* {bt['swift']}")
+    lines += [
+        "",
+        "After payment, please send us a photo of your receipt via WhatsApp.",
+        "Your booking will be confirmed once payment is verified.",
+    ]
+    if contact.get("phone"):
+        lines += ["", f"📞 {contact['phone']}"]
+    return "\n".join(lines)
+
+
+def _wa_deliver(to_number: str, reply: str, events: list, prop=None) -> None:
     """Deliver the agent reply via WA Send API, using interactive messages where appropriate."""
     events_by_type = {e["type"]: e for e in events}
 
-    if "availability_results" in events_by_type:
+    if "booking_created" in events_by_type:
+        _wa_send(to_number, {"type": "text", "text": reply})
+        if settings.payhere_merchant_id:
+            _wa_send(to_number, {
+                "type": "button",
+                "text": "Complete payment to confirm your booking:",
+                "buttons": ["Pay Online", "Bank Transfer"],
+            })
+        else:
+            # No PayHere — send bank details directly
+            ref = events_by_type["booking_created"]["data"].get("reference")
+            _wa_send(to_number, {"type": "text", "text": _wa_bank_transfer_msg(prop, ref) if prop else "Please contact us to arrange payment."})
+
+    elif "availability_results" in events_by_type:
         data  = events_by_type["availability_results"]["data"]
         rooms = data.get("rooms", [])
         currency = data.get("currency", "LKR")
@@ -2996,6 +3075,47 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
     try:
         conv = db.get(Conversation, conv_id)
         prop = db.get(Property, prop_id)
+
+        # ── Payment choice intercept (before LLM) ────────────────────────────
+        txt_norm = user_text.strip().lower()
+        if txt_norm == "pay online":
+            ref = _wa_find_pending_booking_ref(db, conv_id)
+            if ref and settings.payhere_merchant_id and settings.app_url:
+                pay_url = f"{settings.app_url.rstrip('/')}/pay/{prop.slug}/{ref}"
+                _wa_send(to_number, {"type": "text", "text": (
+                    f"💳 *Secure Payment Link*\n\n"
+                    f"Tap the link below to pay for booking *{ref}*:\n\n"
+                    f"{pay_url}\n\n"
+                    f"Your booking will be confirmed immediately after payment. ✅"
+                )})
+                reply_text = f"[payment link sent for {ref}]"
+            else:
+                _wa_send(to_number, {"type": "text", "text": (
+                    "Sorry, online payment is not available right now. "
+                    "Please use bank transfer or contact us directly."
+                )})
+                reply_text = "[online payment unavailable]"
+            db.add_all([
+                Message(conversation_id=conv.id, role="user",      content=user_text),
+                Message(conversation_id=conv.id, role="assistant", content=reply_text),
+            ])
+            conv.last_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+
+        elif txt_norm == "bank transfer":
+            ref = _wa_find_pending_booking_ref(db, conv_id)
+            msg = _wa_bank_transfer_msg(prop, ref)
+            _wa_send(to_number, {"type": "text", "text": msg})
+            db.add_all([
+                Message(conversation_id=conv.id, role="user",      content=user_text),
+                Message(conversation_id=conv.id, role="assistant", content="[bank transfer details sent]"),
+            ])
+            conv.last_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+        # ─────────────────────────────────────────────────────────────────────
+
         agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
         try:
             reply = agent.run(user_text)
@@ -3012,7 +3132,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
         conv.last_at = datetime.now(timezone.utc)
         db.commit()
 
-        # Booking confirmation emails
+        # Booking notification emails (non-PayHere path only — PayHere sends after IPN)
         pd = _prop_email_data(prop)
         for event in agent.events:
             if event["type"] == "booking_created":
@@ -3027,7 +3147,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                         pass
         db.close()
 
-        _wa_deliver(to_number, reply, agent.events)
+        _wa_deliver(to_number, reply, agent.events, prop)
     except Exception as exc:
         print(f"[WA process] unhandled error: {exc}")
     finally:
