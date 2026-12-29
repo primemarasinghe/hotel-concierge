@@ -3132,6 +3132,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
     try:
         conv = db.get(Conversation, conv_id)
         prop = db.get(Property, prop_id)
+        print(f"[WA-DBG2] conv_id={conv_id!r} conv={conv} conv_msgs={len(conv.messages) if conv else 'NO-CONV'}", flush=True)
 
         # ── Payment choice intercept (before LLM) ────────────────────────────
         txt_norm = user_text.strip().lower()
@@ -3395,6 +3396,7 @@ def whatsapp_inbound(
     # Find or create conversation (2-hour inactivity = new session)
     conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
     base_id  = f"wa:{conv_key}"[:60]
+    print(f"[WA-DBG3] conv_key={conv_key!r} base_id={base_id!r} message_type={message_type!r} user_text={user_text!r}", flush=True)
     conv     = db.get(Conversation, base_id)
     session_gap = timedelta(hours=2)
     now_utc     = datetime.now(timezone.utc)
