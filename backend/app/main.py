@@ -3132,7 +3132,6 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
     try:
         conv = db.get(Conversation, conv_id)
         prop = db.get(Property, prop_id)
-        print(f"[WA-DBG2] conv_id={conv_id!r} conv={conv} conv_msgs={len(conv.messages) if conv else 'NO-CONV'}", flush=True)
 
         # ── Payment choice intercept (before LLM) ────────────────────────────
         txt_norm = user_text.strip().lower()
@@ -3188,7 +3187,6 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             for m in _msgs[-6:] if m.role == "assistant"
             for e in (m.events or [])
         )
-        print(f"[WA-DBG] user_text={user_text!r} msgs={len(_msgs)} has_avail={_has_avail_event}", flush=True)
         if _has_avail_event:
             # Find the most recent availability_results event data
             _avail_data = None
@@ -3201,7 +3199,6 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                 if _avail_data:
                     break
 
-            print(f"[WA-DBG] avail_data={bool(_avail_data)} rooms={[r.get('name') for r in (_avail_data or {}).get('rooms', [])]}", flush=True)
 
             # Intercept A: user selected a room name — bypass LLM, call quote directly
             if _avail_data:
@@ -3210,7 +3207,6 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                 _matched_room = _avail_room_names.get(_ut_lower) or next(
                     (v for k, v in _avail_room_names.items() if _ut_lower in k or k in _ut_lower), None
                 )
-                print(f"[WA-DBG] ut_lower={_ut_lower!r} room_names={list(_avail_room_names.keys())} matched={bool(_matched_room)}", flush=True)
                 if _matched_room:
                     try:
                         from datetime import date as _date_cls
@@ -3218,7 +3214,6 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                         _co = _date_cls.fromisoformat(_avail_data["check_out"])
                         _n_adults = _avail_data.get("adults", 2)
                         _rt = next((r for r in prop.room_types if r.name.lower() == _matched_room["name"].lower()), None)
-                        print(f"[WA-DBG] ci={_ci} co={_co} adults={_n_adults} rt={_rt}", flush=True)
                         if _rt:
                             _needed = svc.units_needed(_rt, _n_adults, 0) or 1
                             _q = svc.quote(db, prop, _rt, _ci, _co, _n_adults, 0, _needed, "RO")
@@ -3248,8 +3243,8 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                             _wa_deliver(to_number, _quote_reply, _quote_event, prop)
                             db.close()
                             return
-                    except Exception as _exc:
-                        print(f"[WA-DBG] room-bypass exception: {_exc}", flush=True)  # fall through to LLM
+                    except Exception:
+                        pass  # fall through to LLM
 
             # Intercept B: user asking about availability again — rooms already shown
             if _re.search(r"what.*avail|show.*room|which.*room|any.*room|see.*room|availab", user_text, _re.I):
@@ -3396,18 +3391,32 @@ def whatsapp_inbound(
     # Find or create conversation (2-hour inactivity = new session)
     conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
     base_id  = f"wa:{conv_key}"[:60]
-    print(f"[WA-DBG3] conv_key={conv_key!r} base_id={base_id!r} message_type={message_type!r} user_text={user_text!r}", flush=True)
-    conv     = db.get(Conversation, base_id)
+    # Use LIKE so we find timestamped sessions (wa:KEY:TS) not just the stale base row.
+    conv = db.scalar(
+        select(Conversation)
+        .where(or_(
+            Conversation.id == base_id,
+            Conversation.id.like(f"{base_id}:%"),
+        ))
+        .order_by(Conversation.id.desc())
+        .limit(1)
+    )
     session_gap = timedelta(hours=2)
     now_utc     = datetime.now(timezone.utc)
 
-    if conv and (now_utc - conv.last_at.replace(tzinfo=conv.last_at.tzinfo or timezone.utc)) > session_gap:
-        ts   = str(int(now_utc.timestamp()))
-        conv = Conversation(id=f"{base_id}:{ts}"[:64], property_id=prop.id, source="whatsapp")
-        db.add(conv)
+    if conv:
+        _last = conv.last_at.replace(tzinfo=conv.last_at.tzinfo or timezone.utc)
+        if (now_utc - _last) > session_gap:
+            ts   = str(int(now_utc.timestamp()))
+            conv = Conversation(id=f"{base_id}:{ts}"[:64], property_id=prop.id, source="whatsapp")
+            db.add(conv)
+        # Stamp immediately so the next webhook sees a fresh timestamp even if
+        # the background _wa_process hasn't committed yet.
+        conv.last_at = now_utc
         db.commit()
-    elif not conv:
+    else:
         conv = Conversation(id=base_id, property_id=prop.id, source="whatsapp")
+        conv.last_at = now_utc
         db.add(conv)
         db.commit()
 
