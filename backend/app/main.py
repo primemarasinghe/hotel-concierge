@@ -125,21 +125,12 @@ _RECEIPT_UPLOAD_DIR = Path("/app/uploads/receipts")
 
 
 def _wa_send_proactive(to_phone: str, message: str) -> bool:
-    """Send an outbound WhatsApp message via ADA Gateway. No-op if WA_PROJECT_KEY / WA_SEND_URL not set."""
-    if not settings.wa_project_key or not settings.wa_send_url:
+    """Send an outbound WhatsApp text message. No-op if WA credentials not set."""
+    if not all([settings.wa_send_url, settings.wa_project_code, settings.wa_project_key, to_phone]):
         return False
     try:
-        import httpx
-        resp = httpx.post(
-            settings.wa_send_url,
-            headers={
-                "X-Project-Key": settings.wa_project_key,
-                "X-Gateway-Secret": settings.wa_gateway_secret,
-            },
-            json={"to": to_phone, "message": message},
-            timeout=10,
-        )
-        return resp.status_code in (200, 201, 202)
+        _wa_send(to_phone, {"type": "text", "text": message})
+        return True
     except Exception:
         return False
 
