@@ -2314,15 +2314,21 @@ def admin_mark_paid(
     pd = _prop_email_data(prop)
     background_tasks.add_task(em.booking_confirmed, bd, pd)
 
-    _wa_send_proactive(b.phone, (
-        f"✅ *Booking Confirmed!*\n\n"
-        f"Dear {b.guest_name}, your booking at {prop.name} has been confirmed.\n\n"
-        f"📋 Reference: *{b.reference}*\n"
-        f"📅 Check-in: {b.check_in.strftime('%d %b %Y')} from {prop.check_in_time}\n"
-        f"📅 Check-out: {b.check_out.strftime('%d %b %Y')} by {prop.check_out_time}\n"
-        f"🏠 Room: {b.room_type.name}\n\n"
-        f"We look forward to welcoming you! 🌟"
-    ))
+    if b.source == "whatsapp":
+        sid = b.session_id or ""
+        wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+        if wa_number:
+            room_name = b.room_type.name if b.room_type else "your room"
+            _wa_send(wa_number, {"type": "text", "text": (
+                f"✅ *Booking Confirmed!*\n\n"
+                f"Dear {b.guest_name}, your payment has been verified and your booking at *{prop.name}* is confirmed.\n\n"
+                f"📋 *Reference:* {b.reference}\n"
+                f"🏠 *Room:* {room_name}\n"
+                f"📅 *Check-in:* {b.check_in.strftime('%d %b %Y')} from {prop.check_in_time}\n"
+                f"📅 *Check-out:* {b.check_out.strftime('%d %b %Y')} by {prop.check_out_time}\n"
+                f"💰 *Total:* {b.currency} {b.total_amount:,.0f}\n\n"
+                f"We look forward to welcoming you! 🌟"
+            )})
 
     return {
         **svc.booking_summary(b),
