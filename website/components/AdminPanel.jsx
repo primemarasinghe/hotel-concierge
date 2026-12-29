@@ -1241,16 +1241,20 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                         <td colSpan={8} style={{ padding: "0 0 0 0", borderTop: "none" }}>
                           <div style={{ padding: "16px 20px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
 
-                            {/* Phone booking payment flow */}
-                            {isPhone && b.status === "pending" && (() => {
+                            {/* Phone / WhatsApp bank transfer payment flow */}
+                            {(isPhone || isWhatsApp) && b.status === "pending" && (() => {
                               const hasReceipt = !!b.payment_receipt_name;
                               const rcptTime = b.payment_receipt_at && !isNaN(new Date(b.payment_receipt_at))
                                 ? cvTimeAgo(b.payment_receipt_at) : "recently";
                               return (
                                 <div style={{ border: "1px solid var(--adm-border,#E2E8F0)", borderRadius: 10, overflow: "hidden" }}>
                                   <div style={{ background: "var(--adm-hover,#F8FAFC)", borderBottom: "1px solid var(--adm-border,#E2E8F0)", padding: "10px 16px", display: "flex", alignItems: "center", gap: 7 }}>
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--adm-muted,#64748B)" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-1.84a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.99 15l-.07.92z"/></svg>
-                                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Phone Booking — Payment Flow</span>
+                                    {isPhone ? (
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--adm-muted,#64748B)" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11.5a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-1.84a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.99 15l-.07.92z"/></svg>
+                                    ) : (
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="#25D366" stroke="none" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M11.994 1.001C5.971 1.001 1.001 5.971 1.001 11.994c0 1.95.504 3.785 1.388 5.38L1 23l5.772-1.37c1.555.843 3.33 1.325 5.222 1.325 6.023 0 10.993-4.97 10.993-10.993S18.017 1 11.994 1zm0 20.065a9.082 9.082 0 0 1-4.63-1.265l-.332-.197-3.428.812.826-3.344-.216-.343a9.059 9.059 0 0 1-1.388-4.84c0-5.015 4.08-9.095 9.092-9.095 5.015 0 9.096 4.08 9.096 9.095 0 5.011-4.08 9.077-9.02 9.077z"/></svg>
+                                    )}
+                                    <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>{isPhone ? "Phone" : "WhatsApp"} Booking — Bank Transfer</span>
                                   </div>
                                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", background: "#fff" }}>
 
@@ -1258,10 +1262,12 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                     <div style={{ padding: "14px 16px", borderRight: "1px solid var(--adm-border,#E2E8F0)" }}>
                                       <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 6 }}>
                                         <span style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--accent,#8B6914)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.68rem", fontWeight: 700, flexShrink: 0 }}>1</span>
-                                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>Send Payment WhatsApp</span>
+                                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--adm-ink,#0F172A)" }}>{isPhone ? "Send Payment WhatsApp" : "Bank Transfer Details Sent"}</span>
                                       </div>
                                       <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
-                                        Send bank transfer details to guest's WhatsApp: <strong>{b.phone}</strong>
+                                        {isPhone
+                                          ? <>Send bank transfer details to guest's WhatsApp: <strong>{b.phone}</strong></>
+                                          : <>Bank details were sent to the guest via WhatsApp. Resend if needed to: <strong>{b.phone}</strong></>}
                                       </p>
                                       <button
                                         className="adm-btn adm-btn-ghost-sm"
@@ -1289,7 +1295,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                       <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
                                         {hasReceipt
                                           ? <><strong style={{ color: "var(--adm-ink,#0F172A)" }}>{b.payment_receipt_name}</strong> — uploaded {rcptTime}</>
-                                          : "Guest sends bank transfer receipt photo or PDF via WhatsApp"}
+                                          : isPhone ? "Guest sends bank transfer receipt photo or PDF via WhatsApp" : "Upload the receipt photo the guest sent via WhatsApp"}
                                       </p>
                                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                                         <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, flex: 1, justifyContent: "center" }} onClick={() => setReceiptModal(b)}>
@@ -1355,7 +1361,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                     Resend Email
                                   </button>
                                 )}
-                                {b.status === "pending" && !isPhone && (
+                                {b.status === "pending" && !isPhone && !isWhatsApp && (
                                   <button className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, color: "var(--accent,#8B6914)", borderColor: "var(--accent,#8B6914)" }} onClick={() => { setStatus(b.reference, "confirmed"); setExpandedRow(null); }}>
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
                                     Confirm Booking
