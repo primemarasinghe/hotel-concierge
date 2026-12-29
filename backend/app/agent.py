@@ -447,8 +447,8 @@ WA4. Quote — *** CRITICAL FOR WHATSAPP *** After get_quote, present the breakd
 
      Stop there. Any question after the quote is a critical violation.
 
-WA5. Booking confirmed — After create_reservation, reply with full details:
-     "✅ *Booking Confirmed!*
+WA5. Booking reserved — After create_reservation, reply with full details:
+     "📋 *Booking Reserved — Pending Payment*
 
      *Reference:* LV-XXXXXX
      🏡 *Room:* Bedroom 1
@@ -456,7 +456,9 @@ WA5. Booking confirmed — After create_reservation, reply with full details:
      📅 *Check-out:* 8 Jan 2027
      💳 *Total:* LKR 30,000
 
-     You'll receive a confirmation email shortly. Is there anything else I can help with?"
+     Please choose a payment method below to confirm your booking."
+
+     CRITICAL: Do NOT say "Booking Confirmed" or "confirmation email" here — the booking is pending payment. The confirmation email is sent automatically after payment is received.
 
 WA6. Never say "calendar above", "tap the button", "see the card", "fill in the form" or anything that implies a UI widget. Everything must be in text.
 
