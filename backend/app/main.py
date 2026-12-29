@@ -3187,6 +3187,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             for m in _msgs[-6:] if m.role == "assistant"
             for e in (m.events or [])
         )
+        print(f"[WA-DBG] user_text={user_text!r} msgs={len(_msgs)} has_avail={_has_avail_event}", flush=True)
         if _has_avail_event:
             # Find the most recent availability_results event data
             _avail_data = None
@@ -3199,6 +3200,8 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                 if _avail_data:
                     break
 
+            print(f"[WA-DBG] avail_data={bool(_avail_data)} rooms={[r.get('name') for r in (_avail_data or {}).get('rooms', [])]}", flush=True)
+
             # Intercept A: user selected a room name — bypass LLM, call quote directly
             if _avail_data:
                 _avail_room_names = {r["name"].lower(): r for r in _avail_data.get("rooms", [])}
@@ -3206,6 +3209,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                 _matched_room = _avail_room_names.get(_ut_lower) or next(
                     (v for k, v in _avail_room_names.items() if _ut_lower in k or k in _ut_lower), None
                 )
+                print(f"[WA-DBG] ut_lower={_ut_lower!r} room_names={list(_avail_room_names.keys())} matched={bool(_matched_room)}", flush=True)
                 if _matched_room:
                     try:
                         from datetime import date as _date_cls
@@ -3213,6 +3217,7 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                         _co = _date_cls.fromisoformat(_avail_data["check_out"])
                         _n_adults = _avail_data.get("adults", 2)
                         _rt = next((r for r in prop.room_types if r.name.lower() == _matched_room["name"].lower()), None)
+                        print(f"[WA-DBG] ci={_ci} co={_co} adults={_n_adults} rt={_rt}", flush=True)
                         if _rt:
                             _needed = svc.units_needed(_rt, _n_adults, 0) or 1
                             _q = svc.quote(db, prop, _rt, _ci, _co, _n_adults, 0, _needed, "RO")
@@ -3242,8 +3247,8 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
                             _wa_deliver(to_number, _quote_reply, _quote_event, prop)
                             db.close()
                             return
-                    except Exception:
-                        pass  # fall through to LLM
+                    except Exception as _exc:
+                        print(f"[WA-DBG] room-bypass exception: {_exc}", flush=True)  # fall through to LLM
 
             # Intercept B: user asking about availability again — rooms already shown
             if _re.search(r"what.*avail|show.*room|which.*room|any.*room|see.*room|availab", user_text, _re.I):
