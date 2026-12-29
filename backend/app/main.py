@@ -3270,13 +3270,14 @@ def whatsapp_inbound(
     # The selected label is in `message` / `text`, or nested under button_reply.title / list_reply.title.
     interactive_types = ("button", "interactive", "button_reply", "list_reply", "quick_reply")
     if message_type in interactive_types:
-        # Try top-level message field first, then nested reply objects
+        # Prefer the button's own title/id — the top-level "message" field often
+        # contains the full "Header\n\nButton label" display text which confuses the LLM.
         btn = payload.get("button_reply") or payload.get("list_reply") or {}
         user_text = (
-            payload.get("message")
-            or payload.get("text")
-            or btn.get("title")
+            btn.get("title")
             or btn.get("id")
+            or payload.get("message")
+            or payload.get("text")
             or ""
         ).strip()
     else:
