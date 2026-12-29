@@ -318,6 +318,23 @@ class ConciergeAgent:
 
     # --- prompt + loop ---
 
+    def _fully_booked_dates(self) -> list[date]:
+        """Return dates within the booking window where every room type is unavailable."""
+        p = self.prop
+        today = svc.today_at(p)
+        max_days = p.max_advance_days if p.max_advance_days is not None else 14
+        booked = []
+        for i in range(max_days):
+            ci = today + timedelta(days=i)
+            co = ci + timedelta(days=1)
+            try:
+                avail = svc.search_availability(self.db, p, ci, co, 2, 0, "RO")
+                if avail and not any(r.get("available") for r in avail):
+                    booked.append(ci)
+            except Exception:
+                pass
+        return booked
+
     def system_prompt(self) -> str:
         p = self.prop
         today = svc.today_at(p)
@@ -325,6 +342,12 @@ class ConciergeAgent:
         meals = ", ".join(f"{k} (+{v} {p.currency}/adult/night)" if v else f"{k} (included/room only)"
                           for k, v in (p.meal_plans or {"RO": 0}).items())
         _ge = (self.conv.guest_email or "").strip()
+        _booked_days = self._fully_booked_dates()
+        _booked_note = (
+            "\n     _(❌ Already fully booked: " +
+            ", ".join(d.strftime("%-d %b") for d in _booked_days) +
+            " — please choose other dates.)_"
+        ) if _booked_days else ""
         _dp = "name and phone number" if _ge else "name, email, and phone"
 
         return f"""You are {p.assistant_name}, the AI concierge and reservations assistant for {p.name}, a {p.kind} in {p.location}.
@@ -420,7 +443,7 @@ WA1. Dates — When booking intent is detected and you call show_date_picker, re
      "📅 When would you like to stay?
 
      You can say something like *this weekend*, *5 Jan*, *next Friday*, or *Jan 10 to Jan 13* — I'll take care of the rest.
-     _(Note: we accept bookings up to 14 days in advance.)_"
+     _(Note: we accept bookings up to 14 days in advance.){_booked_note}_"
 
      CRITICAL — Once the guest replies with ANY date information (e.g. "this weekend", "next Friday", "Jan 5"), that is their date selection. DO NOT call show_date_picker again.
      - Convert their reply to exact check-in/check-out dates using today as reference.
