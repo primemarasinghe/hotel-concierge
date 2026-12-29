@@ -3181,27 +3181,60 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             return
         # ─────────────────────────────────────────────────────────────────────
 
-        # WA adults context injection: when the last assistant message asked for
-        # adults and the user is replying with a count, inject the most recently
-        # confirmed dates directly into the user message so the LLM can't forget
-        # them even after a messy multi-correction conversation.
         import re as _re
-        _last_assistant = next(
-            (m.content for m in reversed(conv.messages) if m.role == "assistant"), ""
+
+        # ── WA context helpers ──────────────────────────────────────────────────
+        _msgs = conv.messages  # already loaded
+        _last_asst = next((m for m in reversed(_msgs) if m.role == "assistant"), None)
+        _last_asst_text = _last_asst.content if _last_asst else ""
+
+        # Intercept 1: user is asking about rooms/availability after check_availability
+        # already ran — the LLM would treat this as new booking intent and reset.
+        _has_avail_event = any(
+            e.get("type") == "availability_results"
+            for m in _msgs[-6:] if m.role == "assistant"
+            for e in (m.events or [])
         )
+        if _has_avail_event and _re.search(
+            r"what.*avail|show.*room|which.*room|any.*room|see.*room|availab", user_text, _re.I
+        ):
+            _avail_reply = "The available rooms are shown above. Please choose a room by typing its name."
+            _wa_send(to_number, {"type": "text", "text": _avail_reply})
+            db.add_all([
+                Message(conversation_id=conv.id, role="user",      content=user_text),
+                Message(conversation_id=conv.id, role="assistant", content=_avail_reply),
+            ])
+            conv.last_at = datetime.now(timezone.utc)
+            db.commit()
+            db.close()
+            return
+
+        # Intercept 2: user replied with an adult count after the agent asked for one.
+        # Reformulate as an explicit booking directive so the LLM cannot ignore the
+        # confirmed dates and restart the flow. The bracket format ([Confirmed dates:])
+        # was confusing the LLM into treating it as new date input — plain language works.
         _is_adults_reply = bool(_re.match(
             r"^(\d+)\s*(adults?)?$|^(just\s+me|solo|alone|myself|3\s+or\s+more)$",
             user_text.strip(), _re.I
         ))
         if _is_adults_reply and _re.search(
             r"how many adults|adults will be staying|how many guests",
-            _last_assistant, _re.I
+            _last_asst_text, _re.I
         ):
-            for _m in reversed(conv.messages):
+            am = _re.match(r"^(\d+)", user_text.strip(), _re.I)
+            _adults_n = am.group(1) if am else ("3" if "3 or more" in user_text.lower() else "1")
+            for _m in reversed(_msgs):
                 if _m.role == "assistant" and "just to confirm" in _m.content.lower():
-                    _date_line = _m.content.split("\n")[0].strip()
-                    user_text = f"[Confirmed dates: {_date_line}]\n{user_text}"
+                    # Strip emoji/prefix — keep just the date range text
+                    _dl = _m.content.split("\n")[0]
+                    _dl = _re.sub(r"📅|🗓|Just to confirm[^:—–]*[:—–]?", "", _dl, flags=_re.I).strip().strip(".")
+                    user_text = (
+                        f"My check-in and check-out are {_dl}. "
+                        f"I'll be {_adults_n} adult(s). "
+                        f"Please check availability for these dates and {_adults_n} adult(s) now."
+                    )
                     break
+        # ───────────────────────────────────────────────────────────────────────
 
         agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
         try:
