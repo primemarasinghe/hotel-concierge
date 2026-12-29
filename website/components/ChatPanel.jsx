@@ -417,7 +417,7 @@ function _buildCal(year, month) {
   return cells;
 }
 
-function DatePickerCard({ onSend, slug }) {
+function DatePickerCard({ onSend, slug, datesAlreadySent = false }) {
   const now      = new Date();
   const todayIso = now.toISOString().slice(0, 10);
   const maxDate  = new Date(now); maxDate.setDate(now.getDate() + 13);
@@ -430,7 +430,7 @@ function DatePickerCard({ onSend, slug }) {
   const [hover, setHover]     = useState(null);
   const [fullyBooked, setFullyBooked] = useState(new Set());
   const [blocked,     setBlocked]     = useState(new Set());
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(datesAlreadySent);
 
   useEffect(() => {
     if (!slug) return;
@@ -668,7 +668,7 @@ function GuestDetailsCard({ onSend, guestEmail = null, inline = false }) {
 
 const STATUS_LABEL = { pending: "Awaiting confirmation", confirmed: "Confirmed", cancelled: "Cancelled" };
 
-export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = "", paidRefs = new Set() }) {
+export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = "", paidRefs = new Set(), datesAlreadySent = false }) {
   const d = event.data;
 
   if (event.type === "room_cards") {
@@ -687,7 +687,7 @@ export function EventCard({ event, onSend = () => {}, guestEmail = null, slug = 
     return <GuestDetailsCard inline onSend={onSend} guestEmail={guestEmail} />;
   }
   if (event.type === "date_picker") {
-    return <DatePickerCard onSend={onSend} slug={slug} />;
+    return <DatePickerCard onSend={onSend} slug={slug} datesAlreadySent={datesAlreadySent} />;
   }
 
   if (event.type === "booking_created" || event.type === "booking_modified") {
@@ -1542,22 +1542,29 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
           </div>
         )}
 
-        {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}${i >= historyCount ? " msg-in" : ""}`}>
-            {m.role === "assistant" && (
-              <div className="msg-ava" aria-hidden="true">{initials}</div>
-            )}
-            <div className="msg-body">
-              {m.content && (
-                <div className={`bubble${scriptClass(m.content)}`}>
-                  {m.role === "assistant" ? <RichText text={m.content} /> : <p>{m.content}</p>}
-                </div>
+        {messages.map((m, i) => {
+          // Suppress redundant date pickers: if any earlier user message already
+          // contains "Check-in:", dates are confirmed and new pickers start pre-submitted.
+          const datesAlreadySent = messages.slice(0, i).some(
+            prev => prev.role === "user" && (prev.content || "").includes("Check-in:")
+          );
+          return (
+            <div key={i} className={`msg msg-${m.role}${i >= historyCount ? " msg-in" : ""}`}>
+              {m.role === "assistant" && (
+                <div className="msg-ava" aria-hidden="true">{initials}</div>
               )}
-              {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} />)}
+              <div className="msg-body">
+                {m.content && (
+                  <div className={`bubble${scriptClass(m.content)}`}>
+                    {m.role === "assistant" ? <RichText text={m.content} /> : <p>{m.content}</p>}
+                  </div>
+                )}
+                {m.events?.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} datesAlreadySent={datesAlreadySent} />)}
+              </div>
+              {m.role === "user" && <UserAvatar />}
             </div>
-            {m.role === "user" && <UserAvatar />}
-          </div>
-        ))}
+          );
+        })}
 
         {(streamContent || streamEvents.length > 0) && (
           <div className="msg msg-assistant msg-in">
@@ -1568,7 +1575,7 @@ export default function ChatPanel({ slug, onClose, fill = false, initialMessage 
                   <RichText text={streamContent} />
                 </div>
               )}
-              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} />)}
+              {streamEvents.map((e, j) => <EventCard key={j} event={e} onSend={send} guestEmail={guestEmail} slug={slug} paidRefs={paidRefs} datesAlreadySent={messages.some(prev => prev.role === "user" && (prev.content || "").includes("Check-in:"))} />)}
             </div>
           </div>
         )}
