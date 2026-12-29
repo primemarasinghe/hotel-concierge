@@ -3181,6 +3181,28 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             return
         # ─────────────────────────────────────────────────────────────────────
 
+        # WA adults context injection: when the last assistant message asked for
+        # adults and the user is replying with a count, inject the most recently
+        # confirmed dates directly into the user message so the LLM can't forget
+        # them even after a messy multi-correction conversation.
+        import re as _re
+        _last_assistant = next(
+            (m.content for m in reversed(conv.messages) if m.role == "assistant"), ""
+        )
+        _is_adults_reply = bool(_re.match(
+            r"^(\d+)\s*(adults?)?$|^(just\s+me|solo|alone|myself|3\s+or\s+more)$",
+            user_text.strip(), _re.I
+        ))
+        if _is_adults_reply and _re.search(
+            r"how many adults|adults will be staying|how many guests",
+            _last_assistant, _re.I
+        ):
+            for _m in reversed(conv.messages):
+                if _m.role == "assistant" and "just to confirm" in _m.content.lower():
+                    _date_line = _m.content.split("\n")[0].strip()
+                    user_text = f"[Confirmed dates: {_date_line}]\n{user_text}"
+                    break
+
         agent = ConciergeAgent(db, prop, conv, whatsapp_mode=True)
         try:
             reply = agent.run(user_text)

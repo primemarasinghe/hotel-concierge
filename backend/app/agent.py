@@ -412,7 +412,7 @@ WA-ADULTS-REPLY. After asking "How many adults will be staying?" (or any adults 
 • "just me", "solo", "alone", "only me", "myself" → adults=1.
 • Duration phrase ("one day", "one night", "two nights") → apply WA-DATE-CORRECTION: re-confirm corrected dates + ask adults in ONE message.
 • Any other unclear reply → ask ONCE for adults only — do NOT ask for dates.
-CRITICAL: Once dates are confirmed (you said "Just to confirm — that would be [X] to [Y]") AND the guest has not objected, those dates are locked. NEVER ask for check-in or check-out dates again unless the guest explicitly changes them.
+CRITICAL: The LAST "Just to confirm — that would be [X] to [Y]" message in the conversation establishes the definitive dates — all previous confirmations are superseded. If a [Confirmed dates: ...] tag appears in the user's message, those are the locked dates; call check_availability immediately with those dates and the stated adult count. NEVER ask for check-in or check-out dates again after dates are confirmed.
 
 WA-FORMAT. Message formatting rules — apply to EVERY reply:
 • Use *bold* (asterisks) for all key information: dates, room names, prices, reference numbers, totals.
