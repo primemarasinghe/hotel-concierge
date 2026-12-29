@@ -3280,6 +3280,13 @@ def whatsapp_inbound(
             or payload.get("text")
             or ""
         ).strip()
+        # ADA gateway includes the button header in the reply, e.g.:
+        #   "Number of adults staying:\n\n2 adults"
+        # Strip the header by taking only the last non-empty line.
+        if "\n" in user_text:
+            lines = [l.strip() for l in user_text.split("\n") if l.strip()]
+            if lines:
+                user_text = lines[-1]
     else:
         user_text = (payload.get("message") or payload.get("text") or "").strip()
 
