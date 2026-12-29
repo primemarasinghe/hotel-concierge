@@ -3187,19 +3187,76 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             for m in _msgs[-6:] if m.role == "assistant"
             for e in (m.events or [])
         )
-        if _has_avail_event and _re.search(
-            r"what.*avail|show.*room|which.*room|any.*room|see.*room|availab", user_text, _re.I
-        ):
-            _avail_reply = "The available rooms are shown above. Please choose a room by typing its name."
-            _wa_send(to_number, {"type": "text", "text": _avail_reply})
-            db.add_all([
-                Message(conversation_id=conv.id, role="user",      content=user_text),
-                Message(conversation_id=conv.id, role="assistant", content=_avail_reply),
-            ])
-            conv.last_at = datetime.now(timezone.utc)
-            db.commit()
-            db.close()
-            return
+        if _has_avail_event:
+            # Find the most recent availability_results event data
+            _avail_data = None
+            for _am in reversed(_msgs[-6:]):
+                if _am.role == "assistant":
+                    for _ae in (_am.events or []):
+                        if _ae.get("type") == "availability_results":
+                            _avail_data = _ae.get("data", {})
+                            break
+                if _avail_data:
+                    break
+
+            # Intercept A: user selected a room name — bypass LLM, call quote directly
+            if _avail_data:
+                _avail_room_names = {r["name"].lower(): r for r in _avail_data.get("rooms", [])}
+                _ut_lower = user_text.strip().lower()
+                _matched_room = _avail_room_names.get(_ut_lower) or next(
+                    (v for k, v in _avail_room_names.items() if _ut_lower in k or k in _ut_lower), None
+                )
+                if _matched_room:
+                    try:
+                        from datetime import date as _date_cls
+                        _ci = _date_cls.fromisoformat(_avail_data["check_in"])
+                        _co = _date_cls.fromisoformat(_avail_data["check_out"])
+                        _n_adults = _avail_data.get("adults", 2)
+                        _rt = next((r for r in prop.room_types if r.name.lower() == _matched_room["name"].lower()), None)
+                        if _rt:
+                            _needed = svc.units_needed(_rt, _n_adults, 0) or 1
+                            _q = svc.quote(db, prop, _rt, _ci, _co, _n_adults, 0, _needed, "RO")
+                            _nights = _q["nights"]
+                            _currency = _q["currency"]
+                            _quote_reply = (
+                                f"Here's your quote:\n\n"
+                                f"🏡 *{_rt.name}*\n"
+                                f"📅 *Check-in:* {_ci.strftime('%d %b %Y')}\n"
+                                f"📅 *Check-out:* {_co.strftime('%d %b %Y')}\n"
+                                f"🌙 {_nights} night{'s' if _nights != 1 else ''} × {_currency} {_q['avg_per_night']:,.0f}\n"
+                                f"💳 *Total: {_currency} {_q['total']:,.0f}*"
+                            )
+                            _quote_event = [{"type": "quote_result", "data": {
+                                "room_type": _rt.code, "room_name": _rt.name,
+                                "check_in": str(_ci), "check_out": str(_co),
+                                "adults": _n_adults, "total": _q["total"],
+                                "currency": _currency, "nights": _nights,
+                            }}]
+                            db.add_all([
+                                Message(conversation_id=conv.id, role="user", content=user_text),
+                                Message(conversation_id=conv.id, role="assistant",
+                                        content=_quote_reply, events=_quote_event),
+                            ])
+                            conv.last_at = datetime.now(timezone.utc)
+                            db.commit()
+                            _wa_deliver(to_number, _quote_reply, _quote_event, prop)
+                            db.close()
+                            return
+                    except Exception:
+                        pass  # fall through to LLM
+
+            # Intercept B: user asking about availability again — rooms already shown
+            if _re.search(r"what.*avail|show.*room|which.*room|any.*room|see.*room|availab", user_text, _re.I):
+                _avail_reply = "The available rooms are shown above. Please choose a room by typing its name."
+                _wa_send(to_number, {"type": "text", "text": _avail_reply})
+                db.add_all([
+                    Message(conversation_id=conv.id, role="user",      content=user_text),
+                    Message(conversation_id=conv.id, role="assistant", content=_avail_reply),
+                ])
+                conv.last_at = datetime.now(timezone.utc)
+                db.commit()
+                db.close()
+                return
 
         # ───────────────────────────────────────────────────────────────────────
 
