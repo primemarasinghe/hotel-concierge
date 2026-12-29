@@ -3225,14 +3225,16 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             _adults_n = am.group(1) if am else ("3" if "3 or more" in user_text.lower() else "1")
             for _m in reversed(_msgs):
                 if _m.role == "assistant" and "just to confirm" in _m.content.lower():
-                    # Strip emoji/prefix — keep just the date range text
-                    _dl = _m.content.split("\n")[0]
-                    _dl = _re.sub(r"📅|🗓|Just to confirm[^:—–]*[:—–]?", "", _dl, flags=_re.I).strip().strip(".")
-                    user_text = (
-                        f"My check-in and check-out are {_dl}. "
-                        f"I'll be {_adults_n} adult(s). "
-                        f"Please check availability for these dates and {_adults_n} adult(s) now."
-                    )
+                    # Extract only the date range: "that would be X to Y."
+                    # Stop at the first period so we don't include the adults question.
+                    _dm = _re.search(r"that would be\s+([^.]+)", _m.content, _re.I)
+                    if _dm:
+                        _dl = _dm.group(1).strip()
+                        user_text = (
+                            f"My check-in and check-out are {_dl}. "
+                            f"I'll be {_adults_n} adult(s). "
+                            f"Please check availability for these dates and {_adults_n} adult(s) now."
+                        )
                     break
         # ───────────────────────────────────────────────────────────────────────
 
