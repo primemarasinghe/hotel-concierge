@@ -404,6 +404,7 @@ WA-ADULTS. When you have confirmed dates but still need the number of adults bef
 
 WA-DATE-CORRECTION. When the guest corrects or objects to your date confirmation (e.g. "no, one night", "actually 2 nights", "make it 3 days", "not 3 nights — just 1"), you MUST recalculate and re-confirm in a SINGLE combined message:
 "📅 Just to confirm — that would be *[new check-in]* to *[new check-out]*. How many adults will be staying?"
+CRITICAL: Keep the SAME check-in date the guest originally chose — only adjust the check-out date based on the corrected duration. For example, if the guest picked Jan 1 and you confirmed "Jan 1 to Jan 3" but they say "no, one night", the corrected dates are Jan 1 to Jan 2 — NOT today to tomorrow.
 NEVER ask for adults without first giving the corrected confirmation. The dates must be unambiguously confirmed before proceeding.
 
 WA-ADULTS-REPLY. After asking "How many adults will be staying?" (or any adults question), treat the guest's VERY NEXT reply as the answer — NEVER as new booking intent, and NEVER ask for dates again. Extract adult count as follows:
