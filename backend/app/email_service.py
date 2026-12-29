@@ -417,3 +417,29 @@ def staff_booking_confirmed(d: dict, prop: dict) -> None:
     _send(settings.staff_email,
           f"Booking confirmed: {d['reference']} — {d['guest_name']} (check-in {d['check_in'][:10]})",
           html, from_name=prop["name"], from_addr=prop.get("contact_email"))
+
+
+def staff_wa_receipt_received(d: dict, prop: dict) -> None:
+    """Staff alert: guest sent a bank-transfer receipt photo via WhatsApp."""
+    if not settings.staff_email:
+        return
+    rows: list[tuple[str, str]] = [
+        ("Reference", f"<strong>{d['reference']}</strong>"),
+        ("Guest",     d["guest_name"]),
+        ("Phone",     d.get("phone") or "&mdash;"),
+        ("Room",      d["room"]),
+        ("Check-in",  _fmt_date(d["check_in"])),
+        ("Check-out", _fmt_date(d["check_out"])),
+        ("Total",     f"<strong>{_money(d['total'], d['currency'])}</strong>"),
+        ("Status",    "<span style='color:#92400E;font-weight:600;'>&#9654; Pending verification</span>"),
+    ]
+    html = _template(
+        prop,
+        title="Receipt received via WhatsApp 📸",
+        subtitle=f"{d['guest_name']} has sent a payment receipt via WhatsApp for booking {d['reference']}.",
+        rows=rows,
+        note="Action required: open the admin dashboard, view the receipt, and click <strong>Mark as Paid</strong> to confirm the booking and notify the guest.",
+    )
+    _send(settings.staff_email,
+          f"Receipt received: {d['reference']} — {d['guest_name']}",
+          html, from_name=prop["name"], from_addr=prop.get("contact_email"))

@@ -3063,6 +3063,56 @@ def _wa_bank_transfer_msg(prop: "Property", ref: str | None = None) -> str:
     return "\n".join(lines)
 
 
+def _wa_process_receipt_image(conv_id: str, prop_slug: str, booking_ref: str, image_url: str) -> None:
+    """Background: download WA receipt image, store it, and notify staff."""
+    db = SessionLocal()
+    try:
+        import httpx as _httpx
+        prop = db.scalar(select(Property).where(Property.slug == prop_slug))
+        b = db.scalar(select(Booking).where(
+            Booking.reference == booking_ref,
+            Booking.status == "pending",
+        ))
+        conv = db.get(Conversation, conv_id)
+        if not b or not prop or not conv:
+            return
+
+        img_resp = _httpx.get(image_url, timeout=15, follow_redirects=True)
+        if not img_resp.is_success:
+            print(f"[WA receipt] download failed {img_resp.status_code}: {image_url[:80]}")
+            return
+
+        content_type = (img_resp.headers.get("content-type") or "image/jpeg").lower()
+        if "png" in content_type:    ext = "png"
+        elif "webp" in content_type: ext = "webp"
+        elif "pdf" in content_type:  ext = "pdf"
+        else:                        ext = "jpg"
+
+        dest_dir = _RECEIPT_UPLOAD_DIR / prop.slug
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_name = f"{booking_ref}_wa.{ext}"
+        (dest_dir / dest_name).write_bytes(img_resp.content)
+
+        b.payment_receipt_path = str(dest_dir / dest_name)
+        b.payment_receipt_name = dest_name
+        b.payment_receipt_at = datetime.now(timezone.utc)
+
+        db.add_all([
+            Message(conversation_id=conv_id, role="user",      content="[receipt image sent via WhatsApp]"),
+            Message(conversation_id=conv_id, role="assistant", content=f"[receipt saved for {booking_ref}]"),
+        ])
+        conv.last_at = datetime.now(timezone.utc)
+        db.commit()
+
+        bd = _booking_email_data(b)
+        pd = _prop_email_data(prop)
+        em.staff_wa_receipt_received(bd, pd)
+    except Exception as exc:
+        print(f"[WA receipt] error: {exc}")
+    finally:
+        db.close()
+
+
 def _wa_deliver(to_number: str, reply: str, events: list, prop=None) -> None:
     """Deliver the agent reply via WA Send API, using interactive messages where appropriate."""
     events_by_type = {e["type"]: e for e in events}
@@ -3372,11 +3422,47 @@ def whatsapp_inbound(
 
     # Image messages — could be a payment receipt or a random photo
     if message_type == "image":
-        _wa_send(to_number, {"type": "text", "text": (
-            "📸 We've received your image.\n\n"
-            "If this is a *payment receipt*, our team will verify it and confirm your booking shortly.\n\n"
-            "For any questions, please type your message. 🙏"
-        )})
+        image_url = (
+            payload.get("url") or
+            payload.get("image_url") or
+            payload.get("media_url") or
+            payload.get("link") or
+            (payload.get("media") or {}).get("url") or
+            ""
+        )
+        # Find the conversation so we can link the image to a pending booking
+        _img_conv_key = payload.get("conversation_key", payload.get("customer_number", "unknown"))
+        _img_base_id  = f"wa:{_img_conv_key}"[:60]
+        _img_conv = db.scalar(
+            select(Conversation)
+            .where(or_(
+                Conversation.id == _img_base_id,
+                Conversation.id.like(f"{_img_base_id}:%"),
+            ))
+            .order_by(Conversation.id.desc())
+            .limit(1)
+        )
+        _img_booking_ref = _wa_find_pending_booking_ref(db, _img_conv.id) if _img_conv else None
+
+        if _img_booking_ref and image_url:
+            _wa_send(to_number, {"type": "text", "text": (
+                f"📸 *Receipt received!*\n\n"
+                f"Thank you for sending your payment receipt for booking *{_img_booking_ref}*.\n\n"
+                "Our team will verify your payment and send you a WhatsApp confirmation shortly. 🙏"
+            )})
+            background_tasks.add_task(
+                _wa_process_receipt_image,
+                conv_id=_img_conv.id,
+                prop_slug=settings.wa_slug,
+                booking_ref=_img_booking_ref,
+                image_url=image_url,
+            )
+        else:
+            _wa_send(to_number, {"type": "text", "text": (
+                "📸 We've received your image.\n\n"
+                "If this is a *payment receipt*, our team will verify it and confirm your booking shortly.\n\n"
+                "For any questions, please type your message. 🙏"
+            )})
         return {}
 
     allowed_types = ("text", "voice") + interactive_types
