@@ -3210,9 +3210,9 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             return
 
         # Intercept 2: user replied with an adult count after the agent asked for one.
-        # Reformulate as an explicit booking directive so the LLM cannot ignore the
-        # confirmed dates and restart the flow. The bracket format ([Confirmed dates:])
-        # was confusing the LLM into treating it as new date input — plain language works.
+        # Bypass the LLM entirely — parse dates from the last confirmation message,
+        # call search_availability directly, and deliver results without touching the LLM.
+        # Every reformulation approach failed because the LLM re-asks for dates regardless.
         _is_adults_reply = bool(_re.match(
             r"^(\d+)\s*(adults?)?$|^(just\s+me|solo|alone|myself|3\s+or\s+more)$",
             user_text.strip(), _re.I
@@ -3222,19 +3222,64 @@ def _wa_process(conv_id: str, prop_id: int, user_text: str, to_number: str, cont
             _last_asst_text, _re.I
         ):
             am = _re.match(r"^(\d+)", user_text.strip(), _re.I)
-            _adults_n = am.group(1) if am else ("3" if "3 or more" in user_text.lower() else "1")
+            _adults_n = int(am.group(1)) if am else (3 if "3 or more" in user_text.lower() else 1)
             for _m in reversed(_msgs):
                 if _m.role == "assistant" and "just to confirm" in _m.content.lower():
-                    # Extract only the date range: "that would be X to Y."
-                    # Stop at the first period so we don't include the adults question.
                     _dm = _re.search(r"that would be\s+([^.]+)", _m.content, _re.I)
                     if _dm:
                         _dl = _dm.group(1).strip()
-                        user_text = (
-                            f"My check-in and check-out are {_dl}. "
-                            f"I'll be {_adults_n} adult(s). "
-                            f"Please check availability for these dates and {_adults_n} adult(s) now."
-                        )
+                        try:
+                            from dateutil import parser as _dparser
+                            from datetime import date as _date_cls
+                            _today = _date_cls.today()
+                            _parts = _re.split(r'\s+to\s+', _dl, maxsplit=1, flags=_re.I)
+                            if len(_parts) == 2:
+                                _ci = _dparser.parse(_parts[0].strip(), default=_today).date()
+                                _co = _dparser.parse(_parts[1].strip(), default=_today).date()
+                                # Advance past dates into the future
+                                if _ci < _today:
+                                    _ci = _ci.replace(year=_ci.year + 1)
+                                if _co <= _ci:
+                                    _co = _co.replace(year=_co.year + 1)
+                                _rooms = svc.search_availability(db, prop, _ci, _co, _adults_n, 0, "RO")
+                                _avail = [r for r in _rooms if r.get("available")]
+                                _nights = (_co - _ci).days
+                                _currency = (_avail[0].get("currency") if _avail else None) or "LKR"
+                                if _avail:
+                                    _lines = [
+                                        f"Here are the available rooms for *{_ci.strftime('%b %-d')} to {_co.strftime('%b %-d')}* "
+                                        f"({_nights} night{'s' if _nights != 1 else ''}, {_adults_n} adult{'s' if _adults_n != 1 else ''}):\n"
+                                    ]
+                                    for _r in _avail:
+                                        _rate = _r.get("avg_per_night") or (_r.get("total", 0) / _nights if _nights else 0)
+                                        _lines.append(f"🛏️ *{_r['name']}* — {_currency} {_rate:,.0f}/night")
+                                    _lines.append("\nTap below to choose your room:")
+                                    _avail_reply = "\n".join(_lines)
+                                else:
+                                    _avail_reply = (
+                                        f"I'm sorry, there are no rooms available for "
+                                        f"{_ci.strftime('%b %-d')} to {_co.strftime('%b %-d')} "
+                                        f"for {_adults_n} adult{'s' if _adults_n != 1 else ''}. "
+                                        "Please try different dates."
+                                    )
+                                _avail_event = [{"type": "availability_results", "data": {
+                                    "check_in": str(_ci), "check_out": str(_co),
+                                    "adults": _adults_n, "rooms": _avail,
+                                    "currency": _currency, "nights": _nights,
+                                }}]
+                                db.add_all([
+                                    Message(conversation_id=conv.id, role="user",
+                                            content=f"{_adults_n} adult{'s' if _adults_n != 1 else ''}"),
+                                    Message(conversation_id=conv.id, role="assistant",
+                                            content=_avail_reply, events=_avail_event),
+                                ])
+                                conv.last_at = datetime.now(timezone.utc)
+                                db.commit()
+                                _wa_deliver(to_number, _avail_reply, _avail_event, prop)
+                                db.close()
+                                return
+                        except Exception:
+                            pass  # fall through to LLM
                     break
         # ───────────────────────────────────────────────────────────────────────
 
