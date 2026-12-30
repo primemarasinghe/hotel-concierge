@@ -624,41 +624,107 @@ def _confirm_token(reference: str) -> str:
 
 @app.get("/api/properties/{slug}/bookings/{reference}/pay")
 def booking_pay_data(reference: str, prop: Property = Depends(get_property), db: Session = Depends(get_db)):
-    """Return PayHere payment form data for a pending booking (guest-facing, no auth required)."""
-    if not settings.payhere_merchant_id:
-        raise HTTPException(503, "Payment not configured")
+    """Return payment data for a pending booking (guest-facing, no auth required).
+    Includes PayHere form fields (when configured) and bank transfer details."""
     b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
     if not b:
         raise HTTPException(404, "Booking not found")
     if b.status != "pending":
         raise HTTPException(400, f"Booking is already {b.status}")
 
-    amount_str = f"{b.total_amount:.2f}"
-    parts = b.guest_name.strip().split(" ", 1)
-    first_name = parts[0]
-    last_name = parts[1] if len(parts) > 1 else "."
-    return_url, cancel_url = _payhere_redirect_urls(reference)
-
-    return {
-        "sandbox": settings.payhere_sandbox,
-        "merchant_id": settings.payhere_merchant_id,
-        "return_url": return_url,
-        "cancel_url": cancel_url,
-        "notify_url": settings.payhere_notify_url,
-        "order_id": reference,
-        "items": f"Stay at {prop.name}",
-        "currency": b.currency,
-        "amount": amount_str,
-        "first_name": first_name,
-        "last_name": last_name,
-        "email": b.email,
-        "phone": b.phone,
-        "address": prop.location,
-        "city": "Sigiriya",
-        "country": "Sri Lanka",
-        "hash": _payhere_hash(settings.payhere_merchant_id, reference, amount_str, b.currency, settings.payhere_merchant_secret),
-        "confirm_token": _confirm_token(reference),
+    contact = prop.contact or {}
+    bt = contact.get("bank_transfer", {})
+    bank_transfer = {
+        "bank":           bt.get("bank", ""),
+        "branch":         bt.get("branch", ""),
+        "account_name":   bt.get("account_name", ""),
+        "account_number": bt.get("account_number", ""),
+        "swift":          bt.get("swift", ""),
     }
+    has_bank_transfer = bool(bank_transfer.get("account_number"))
+
+    base: dict = {
+        "order_id":           reference,
+        "items":              f"Stay at {prop.name}",
+        "currency":           b.currency,
+        "amount":             f"{b.total_amount:.2f}",
+        "first_name":         b.guest_name.strip().split(" ", 1)[0],
+        "last_name":          (b.guest_name.strip().split(" ", 1)[1] if " " in b.guest_name.strip() else "."),
+        "has_payhere":        False,
+        "has_bank_transfer":  has_bank_transfer,
+        "bank_transfer":      bank_transfer,
+        "receipt_uploaded":   bool(b.payment_receipt_name),
+        "property_name":      prop.name,
+    }
+
+    if settings.payhere_merchant_id:
+        amount_str = base["amount"]
+        return_url, cancel_url = _payhere_redirect_urls(reference)
+        base.update({
+            "has_payhere":    True,
+            "sandbox":        settings.payhere_sandbox,
+            "merchant_id":    settings.payhere_merchant_id,
+            "return_url":     return_url,
+            "cancel_url":     cancel_url,
+            "notify_url":     settings.payhere_notify_url,
+            "email":          b.email,
+            "phone":          b.phone,
+            "address":        prop.location,
+            "city":           "Sigiriya",
+            "country":        "Sri Lanka",
+            "hash":           _payhere_hash(settings.payhere_merchant_id, reference, amount_str, b.currency, settings.payhere_merchant_secret),
+            "confirm_token":  _confirm_token(reference),
+        })
+
+    if not base["has_payhere"] and not has_bank_transfer:
+        raise HTTPException(503, "Payment not configured")
+
+    return base
+
+
+@app.post("/api/properties/{slug}/bookings/{reference}/receipt")
+async def guest_upload_receipt(
+    reference: str,
+    file: UploadFile = File(...),
+    background_tasks: BackgroundTasks,
+    prop: Property = Depends(get_property),
+    db: Session = Depends(get_db),
+):
+    """Guest-uploaded bank transfer receipt (no auth required)."""
+    b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
+    if not b:
+        raise HTTPException(404, "Booking not found")
+    if b.status not in ("pending",):
+        raise HTTPException(400, "Receipt can only be uploaded for pending bookings")
+
+    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"}
+    ct = (file.content_type or "").lower().split(";")[0].strip()
+    fname = file.filename or ""
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    if ct not in allowed_types and ext not in ("jpg", "jpeg", "png", "webp", "gif", "pdf"):
+        raise HTTPException(400, "Only images (JPEG, PNG, WebP) and PDF files are accepted")
+
+    data = await file.read(_RECEIPT_UPLOAD_MAX + 1)
+    if len(data) > _RECEIPT_UPLOAD_MAX:
+        raise HTTPException(413, "File too large — maximum 10 MB")
+
+    dest_dir = _RECEIPT_UPLOAD_DIR / prop.slug
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    safe_ext = ext if ext in ("jpg", "jpeg", "png", "webp", "gif", "pdf") else "bin"
+    dest_name = f"{reference}.{safe_ext}"
+    (dest_dir / dest_name).write_bytes(data)
+
+    b.payment_receipt_path = str(dest_dir / dest_name)
+    b.payment_receipt_name = fname or dest_name
+    b.payment_receipt_at = datetime.now(timezone.utc)
+    db.commit()
+
+    summary = {**svc.booking_summary(b), "email": b.email, "phone": b.phone}
+    prop_dict = {"name": prop.name, "contact": prop.contact or {}, "slug": prop.slug,
+                 "contact_email": (prop.contact or {}).get("contact_email")}
+    background_tasks.add_task(em.staff_web_receipt_received, summary, prop_dict)
+
+    return {"ok": True, "filename": b.payment_receipt_name}
 
 
 @app.post("/api/properties/{slug}/bookings/{reference}/confirm-payment")

@@ -1355,7 +1355,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                 ) : null;
                               })()}
                               <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-                                {b.payment_receipt_name && (b.status === "confirmed" || b.status === "cancelled") && (
+                                {b.payment_receipt_name && (
                                   <a href={a.receiptUrl(slug, b.reference)} target="_blank" rel="noopener noreferrer"
                                     className="adm-btn adm-btn-ghost-sm" style={{ gap: 5, textDecoration: "none", color: "#059669", borderColor: "#059669" }}>
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
