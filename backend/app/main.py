@@ -685,8 +685,8 @@ def booking_pay_data(reference: str, prop: Property = Depends(get_property), db:
 @app.post("/api/properties/{slug}/bookings/{reference}/receipt")
 async def guest_upload_receipt(
     reference: str,
-    file: UploadFile = File(...),
     background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
     prop: Property = Depends(get_property),
     db: Session = Depends(get_db),
 ):
