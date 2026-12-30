@@ -1267,7 +1267,7 @@ function Bookings({ a, slug, toast, onRefresh, initialSearch = "", onJumpConsume
                                       <p style={{ fontSize: "0.75rem", color: "var(--adm-muted,#64748B)", margin: "0 0 10px", lineHeight: 1.5 }}>
                                         {isPhone
                                           ? <>Send bank transfer details to guest's WhatsApp: <strong>{b.phone}</strong></>
-                                          : <>Bank details were sent to the guest via WhatsApp. Resend if needed to: <strong>{b.phone}</strong></>}
+                                          : <>Bank details were sent to the guest via WhatsApp. Resend if needed to: <strong>{b.wa_number || b.phone}</strong></>}
                                       </p>
                                       <button
                                         className="adm-btn adm-btn-ghost-sm"

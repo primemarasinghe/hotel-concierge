@@ -1190,6 +1190,7 @@ def admin_bookings(
         "page_size": page_size,
         "pages": max(1, -(-total // page_size)),
         "items": [{**svc.booking_summary(b), "email": b.email, "phone": b.phone, "source": b.source,
+                   "wa_number": (b.session_id[3:] if (b.session_id or "").startswith("wa:") else None),
                    "created_at": b.created_at.isoformat(), "review_email_sent": b.review_email_sent,
                    "pre_arrival_email_sent": b.pre_arrival_email_sent,
                    "payment_receipt_name": b.payment_receipt_name,
@@ -2246,7 +2247,10 @@ def admin_send_payment_whatsapp(
     b = db.scalar(select(Booking).where(Booking.property_id == prop.id, Booking.reference == reference))
     if not b:
         raise HTTPException(404, "Booking not found")
-    if not b.phone:
+    # For WA bookings use the ADA customer number stored in session_id; fall back to b.phone
+    sid = b.session_id or ""
+    wa_to = sid[3:] if sid.startswith("wa:") else b.phone
+    if not wa_to:
         raise HTTPException(400, "No phone number on this booking")
 
     contact = prop.contact or {}
@@ -2288,8 +2292,8 @@ def admin_send_payment_whatsapp(
     if contact.get("phone"):
         lines += ["", f"📞 {contact['phone']}"]
 
-    sent = _wa_send_proactive(b.phone, "\n".join(lines))
-    return {"sent": sent, "reason": "ok" if sent else "not_configured", "to": b.phone}
+    sent = _wa_send_proactive(wa_to, "\n".join(lines))
+    return {"sent": sent, "reason": "ok" if sent else "not_configured", "to": wa_to}
 
 
 @app.post("/api/admin/{slug}/bookings/{reference}/mark-paid", dependencies=[admin])
