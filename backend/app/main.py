@@ -124,12 +124,23 @@ _RECEIPT_UPLOAD_MAX = 10 * 1024 * 1024   # 10 MB — payment receipt uploads
 _RECEIPT_UPLOAD_DIR = Path("/app/uploads/receipts")
 
 
+def _wa_normalize_number(phone: str) -> str:
+    """Normalize a phone number for the ADA gateway.
+    Local Sri Lankan format (07X / 06X) → international format (94X).
+    Numbers already in international format are returned as-is.
+    """
+    p = phone.strip().replace(" ", "").replace("-", "").lstrip("+")
+    if p.startswith("0") and len(p) >= 9:
+        p = "94" + p[1:]
+    return p
+
+
 def _wa_send_proactive(to_phone: str, message: str) -> bool:
     """Send an outbound WhatsApp text message. No-op if WA credentials not set."""
     if not all([settings.wa_send_url, settings.wa_project_code, settings.wa_project_key, to_phone]):
         return False
     try:
-        _wa_send(to_phone, {"type": "text", "text": message})
+        _wa_send(_wa_normalize_number(to_phone), {"type": "text", "text": message})
         return True
     except Exception:
         return False
@@ -2320,7 +2331,7 @@ def admin_mark_paid(
 
     if b.source == "whatsapp":
         sid = b.session_id or ""
-        wa_number = sid[3:] if sid.startswith("wa:") else b.phone
+        wa_number = _wa_normalize_number(sid[3:] if sid.startswith("wa:") else b.phone)
         if wa_number:
             room_name = b.room_type.name if b.room_type else "your room"
             _wa_send(wa_number, {"type": "text", "text": (
