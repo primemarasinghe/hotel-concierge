@@ -4086,6 +4086,78 @@ function NotificationsPage({ notifs, onViewBooking, currency: cur }) {
   );
 }
 
+// ── Property Settings tab ────────────────────────────────────────────────────
+function PropertySettings({ a, slug, toast }) {
+  const [bt, setBt] = useState(null);
+  const [form, setForm] = useState({ bank: "", branch: "", account_name: "", account_number: "", swift: "" });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    a.bankTransfer(slug).then(d => { setBt(d); setForm(d); }).catch(() => {});
+  }, [a, slug]);
+
+  function field(key, label, placeholder = "") {
+    return (
+      <div className="ps-field">
+        <label className="ps-label">{label}</label>
+        <input
+          className="ps-input"
+          value={form[key] || ""}
+          placeholder={placeholder}
+          onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+        />
+      </div>
+    );
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await a.updateBankTransfer(slug, form);
+      setBt(updated);
+      setForm(updated);
+      toast.success("Bank transfer details saved");
+    } catch (err) {
+      toast.error(err.message || "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!bt) return <div className="adm-loading">Loading…</div>;
+
+  return (
+    <div className="adm-section">
+      <div className="adm-section-head">
+        <div>
+          <h2 className="adm-section-title">Payment Settings</h2>
+          <p className="adm-section-sub">Configure bank transfer details shown to guests in WhatsApp payment messages.</p>
+        </div>
+      </div>
+
+      <form onSubmit={save}>
+        <div className="ps-card">
+          <h3 className="ps-card-title">Bank Transfer Details</h3>
+          <p className="ps-card-sub">These details appear in the payment WhatsApp message sent to guests who choose bank transfer.</p>
+          <div className="ps-grid">
+            {field("bank",           "Bank Name",       "e.g. Bank of Ceylon")}
+            {field("branch",         "Branch",          "e.g. Dambulla")}
+            {field("account_name",   "Account Name",    "e.g. Leisureville Sigiriya Pvt Ltd")}
+            {field("account_number", "Account Number",  "e.g. 123456789")}
+            {field("swift",          "SWIFT / BIC",     "e.g. BCEYLKLX (optional)")}
+          </div>
+          <div className="ps-actions">
+            <button type="submit" className="adm-btn" disabled={saving}>
+              {saving ? "Saving…" : "Save Details"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 const NAV_GROUPS = [
   { label: "Operations", items: [
     ["overview",       "Today",         "M3 22V10l9-7 9 7v12M9 22v-7h6v7"],
@@ -4098,6 +4170,9 @@ const NAV_GROUPS = [
     ["rooms",          "Rooms",         "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"],
     ["blocked",        "Blocked Dates", "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"],
     ["kb",             "Knowledge",     "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"],
+  ]},
+  { label: "Config", items: [
+    ["settings",       "Settings",      "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
   ]},
 ];
 
@@ -4333,6 +4408,7 @@ setLastRefresh(Date.now());
           {slug && tab === "blocked"       && <BlockedDates     a={a} slug={slug} toast={toast}/>}
           {slug && tab === "notifications" && <NotificationsPage notifs={notifs} currency={currency} onViewBooking={ref => { setBookingJump(ref); setTab("bookings"); }}/>}
           {slug && tab === "analytics"     && <Analytics        a={a} slug={slug}/>}
+          {slug && tab === "settings"      && <PropertySettings a={a} slug={slug} toast={toast}/>}
         </main>
       </div>
     </div>

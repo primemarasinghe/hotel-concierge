@@ -2485,6 +2485,49 @@ def admin_update_property_settings(body: PropertySettingsBody,
     return _property_settings_out(prop)
 
 
+# ── Bank transfer settings ────────────────────────────────────────────────────
+
+class BankTransferBody(BaseModel):
+    bank: str = Field(default="", max_length=100)
+    branch: str = Field(default="", max_length=100)
+    account_name: str = Field(default="", max_length=100)
+    account_number: str = Field(default="", max_length=50)
+    swift: str = Field(default="", max_length=20)
+
+
+def _bank_transfer_out(prop: Property) -> dict:
+    bt = (prop.contact or {}).get("bank_transfer", {})
+    return {
+        "bank":           bt.get("bank", ""),
+        "branch":         bt.get("branch", ""),
+        "account_name":   bt.get("account_name", ""),
+        "account_number": bt.get("account_number", ""),
+        "swift":          bt.get("swift", ""),
+    }
+
+
+@app.get("/api/admin/{slug}/bank-transfer", dependencies=[admin])
+def admin_get_bank_transfer(prop: Property = Depends(get_property)):
+    return _bank_transfer_out(prop)
+
+
+@app.patch("/api/admin/{slug}/bank-transfer", dependencies=[admin])
+def admin_update_bank_transfer(body: BankTransferBody,
+                                prop: Property = Depends(get_property),
+                                db: Session = Depends(get_db)):
+    contact = dict(prop.contact or {})
+    contact["bank_transfer"] = {
+        "bank":           body.bank.strip(),
+        "branch":         body.branch.strip(),
+        "account_name":   body.account_name.strip(),
+        "account_number": body.account_number.strip(),
+        "swift":          body.swift.strip(),
+    }
+    prop.contact = contact
+    db.commit()
+    return _bank_transfer_out(prop)
+
+
 # ── Knowledge base CRUD ───────────────────────────────────────────────────────
 
 class KBChunkIn(BaseModel):

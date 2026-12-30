@@ -7474,3 +7474,15 @@ details[open].avail-unavail summary::before { content: "− "; }
 @keyframes slideUp { from { transform: translateY(60px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 .bk-filter-pill { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 24px; font-size: 0.83rem; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all 0.18s ease; border: 1.5px solid transparent; }
 .bk-countdown { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; background: rgba(255,255,255,0.15); border-radius: 20px; font-size: 0.72rem; font-weight: 700; color: rgba(255,255,255,0.95); border: 1px solid rgba(255,255,255,0.25); letter-spacing: 0.03em; }
+
+/* ── Property Settings tab ── */
+.ps-card { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; }
+.ps-card-title { margin: 0; font: 600 1rem/1.2 var(--ui); color: var(--ink); }
+.ps-card-sub { margin: 0; font: 400 0.82rem/1.5 var(--ui); color: var(--muted); max-width: 60ch; }
+.ps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+@media (max-width: 640px) { .ps-grid { grid-template-columns: 1fr; } }
+.ps-field { display: flex; flex-direction: column; gap: 5px; }
+.ps-label { font: 500 0.8rem/1 var(--ui); color: #6B4F0F; text-transform: uppercase; letter-spacing: 0.05em; }
+.ps-input { height: 40px; padding: 0 12px; border: 1.5px solid var(--border); border-radius: 8px; font: 400 0.9rem/1 var(--ui); color: var(--ink); background: #fff; outline: none; transition: border-color 0.15s; }
+.ps-input:focus { border-color: #2f5d3a; box-shadow: 0 0 0 3px rgba(47,93,58,0.1); }
+.ps-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
